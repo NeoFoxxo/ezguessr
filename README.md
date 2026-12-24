@@ -1,0 +1,38 @@
+# ezguesser
+
+Guess songs from any public Spotify playlist by hearing the first few seconds. Playback is by TIDAL.
+
+## Run it
+
+Copy `.env.example` to `.env` and add a TIDAL client ID and secret.
+
+Add a Spotify client ID and secret too, from the [Spotify dashboard](https://developer.spotify.com/dashboard). Without them, or for playlists made by Spotify itself, the game reads Spotify's public embed page, which only has the first 100 songs.
+
+Then:
+
+```sh
+npm install
+npm run dev
+```
+
+## Check it
+
+The game is written in TypeScript. Running and building it doesn't check the types, so do that with:
+
+```sh
+npm run check
+```
+
+After changing `wrangler.jsonc` or `.env.example`, run `npm run types` to update `worker-configuration.d.ts`.
+
+## Deploy it
+
+```sh
+npx wrangler secret put TIDAL_CLIENT_ID
+npx wrangler secret put TIDAL_CLIENT_SECRET
+npx wrangler secret put SPOTIFY_CLIENT_ID
+npx wrangler secret put SPOTIFY_CLIENT_SECRET
+npm run deploy
+```
+
+Use a custom domain. Cloudflare's cache does nothing on `workers.dev`, so every lookup there goes to Spotify or TIDAL.

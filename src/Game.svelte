@@ -1,0 +1,223 @@
+<script lang="ts">
+  import { ApiError, getJson } from "./api.ts";
+  import { errorMessage, PickError } from "./errors.ts";
+  import GuessBox from "./GuessBox.svelte";
+  import Player from "./Player.svelte";
+  import { plain, plainTitle } from "./text.ts";
+  import type { Playlist, Song, TrackMatch } from "./types.ts";
+
+  interface Props {
+    playlist: Playlist;
+    leave: () => void;
+  }
+
+  interface PickedSong extends Song, TrackMatch {
+    source: Song; // The playlist's own copy
+  }
+
+  interface Guess {
+    text: string;
+    kind: "right" | "close" | "wrong" | "skipped";
+  }
+
+  interface Problem {
+    message: string;
+    button: string; // Empty if the playlist can't be played
+  }
+
+  let { playlist, leave }: Props = $props();
+
+  const CLIPS = [1, 2, 4, 7, 11, 16]; // Seconds unlocked at each guess, same as Heardle
+  const MOST_MISSES = 10; // Songs in a row TIDAL can be missing before asking whether to go on
+
+  // The playlist never changes while this component exists.
+  // svelte-ignore state_referenced_locally
+  let songs = playlist.songs;
+  let unplayed: Song[] = [];
+  let upcoming: Promise<PickedSong> | undefined;
+
+  let song = $state.raw<PickedSong | null>(null);
+  let guesses = $state.raw<Guess[]>([]);
+  let outcome = $state<"" | "won" | "lost">(""); // Empty until the round is over
+  let problem = $state.raw<Problem | null>(null);
+
+  // Picks a random song TIDAL has. Every song comes up once before any repeats.
+  async function pickSong(): Promise<PickedSong> {
+    let misses = 0;
+    while (songs.length) {
+      if (misses++ === MOST_MISSES)
+        throw new PickError("A lot of these songs aren't on TIDAL. There may still be some that are.", "Continue anyway");
+      if (!unplayed.length) unplayed = songs.filter((other) => other !== song?.source || songs.length === 1);
+      const [source] = unplayed.splice(Math.floor(Math.random() * unplayed.length), 1);
+      if (!source) break;
+
+      const params = new URLSearchParams({ title: source.title, seconds: String(source.seconds) });
+      for (const artist of source.artists) params.append("artist", artist);
+      if (source.isrc) params.set("isrc", source.isrc);
+      try {
+        return { source, ...source, ...(await getJson<TrackMatch>(`/api/track?${params}`)) };
+      } catch (error) {
+        const unplayable = error instanceof ApiError && (error.code === "not_on_tidal" || error.code === "bad_song");
+        if (!unplayable) {
+          unplayed.push(source);
+          throw error;
+        }
+        songs = songs.filter((other) => other !== source);
+      }
+    }
+    throw new PickError("TIDAL doesn't have any songs from this playlist.", "");
+  }
+
+  async function nextSong() {
+    const pick = upcoming ?? pickSong();
+    upcoming = undefined;
+    problem = null;
+    outcome = "";
+    guesses = [];
+    song = null;
+    try {
+      song = await pick;
+    } catch (error) {
+      problem = { message: errorMessage(error), button: error instanceof PickError ? error.button : "Try again" };
+      return;
+    }
+    // Look up the following song now, so it's ready straight away. If that fails, it's looked up again later.
+    const following = pickSong();
+    upcoming = following;
+    following.catch(() => {
+      if (upcoming === following) upcoming = undefined;
+    });
+  }
+
+  function guess(picked: Song | null) {
+    if (!song) return;
+    const artists = song.artists.map(plain);
+    const sameArtist = !!picked?.artists.some((artist) => artists.includes(plain(artist)));
+    const right = !!picked && sameArtist && plainTitle(picked.title) === plainTitle(song.title);
+    guesses = [
+      ...guesses,
+      {
+        text: picked ? `${picked.title} by ${picked.artists.join(", ")}` : "Skipped",
+        kind: right ? "right" : sameArtist ? "close" : picked ? "wrong" : "skipped",
+      },
+    ];
+    if (right) outcome = "won";
+    else if (guesses.length === CLIPS.length) outcome = "lost";
+  }
+
+  const NOTES: Record<Guess["kind"], string> = { right: "Correct", close: "Right artist", wrong: "Wrong", skipped: "" };
+
+  nextSong();
+</script>
+
+<header>
+  <h1>{playlist.name}</h1>
+  <button onclick={leave}>Change playlist</button>
+</header>
+
+<ol aria-label="Your guesses">
+  {#each CLIPS.map((_, i) => guesses[i]) as past, i}
+    <li class={[past?.kind, { current: !outcome && i === guesses.length }]}>
+      {#if past}
+        <span>{past.text}</span>
+        <strong>{NOTES[past.kind]}</strong>
+      {/if}
+    </li>
+  {/each}
+</ol>
+
+{#if problem}
+  <p role="alert">{problem.message}</p>
+  {#if problem.button}
+    <button class="main" onclick={nextSong}>{problem.button}</button>
+  {:else}
+    <button class="main" onclick={leave}>Change playlist</button>
+  {/if}
+{:else}
+  {#if outcome && song}
+    <div class="answer" role="status">
+      <h2>{outcome === "won" ? "You got it" : "Out of guesses"}</h2>
+      <p>{song.title} by {song.artists.join(", ")}</p>
+    </div>
+  {/if}
+
+  {#key song}
+    <Player id={song?.id} clips={CLIPS} step={guesses.length} finished={!!outcome} skipSong={nextSong} />
+  {/key}
+
+  {#if outcome}
+    <!-- svelte-ignore a11y_autofocus -->
+    <button class="main" onclick={nextSong} autofocus>Next song</button>
+  {:else}
+    {#key song}
+      <GuessBox songs={playlist.songs} disabled={!song} {guess} />
+    {/key}
+  {/if}
+{/if}
+
+<style>
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  header button {
+    flex: none;
+  }
+  h1 {
+    font-size: 1.5rem;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  h2 {
+    font-size: 1.5rem;
+  }
+  ol {
+    margin: 1.5rem 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    height: 3rem;
+    padding: 0 0.9rem;
+    margin-bottom: 0.4rem;
+    border: 1px solid var(--field);
+    border-radius: 6px;
+  }
+  li.current {
+    border-color: var(--soft);
+  }
+  li span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  li strong {
+    flex: none;
+    font-weight: 600;
+  }
+  .skipped,
+  .wrong {
+    background: var(--field);
+    color: var(--soft);
+  }
+  .right {
+    border-color: var(--right);
+    color: var(--right);
+  }
+  .close {
+    border-color: var(--close);
+    color: var(--close);
+  }
+  .answer {
+    margin-bottom: 1rem;
+  }
+  [role="alert"] {
+    margin-bottom: 1rem;
+  }
+</style>

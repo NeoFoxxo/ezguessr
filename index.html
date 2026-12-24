@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#181715" />
+    <meta name="description" content="Guess songs from any Spotify playlist by hearing the first few seconds." />
+    <title>ezguesser</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="preconnect" href="https://embed.tidal.com" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #181715;
+        --field: #24221f;
+        --line: #47433c;
+        --text: #e9e4da;
+        --soft: #b3aca0;
+        --right: #8fb07c;
+        --close: #d1a95b;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--text);
+        font: 1.125rem/1.5 system-ui, sans-serif;
+      }
+      #app { max-width: 38rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+      h1, h2, p { margin: 0; }
+      button, input { font: inherit; color: inherit; border-radius: 6px; padding: 0.7rem 1.1rem; }
+      button { border: 1px solid var(--line); background: none; cursor: pointer; }
+      button:hover:not(:disabled) { background: var(--field); }
+      button:disabled { opacity: 0.5; cursor: default; }
+      button.main { border-color: var(--text); background: var(--text); color: var(--page); font-weight: 600; }
+      button.main:hover:not(:disabled) { background: #fff; }
+      input { width: 100%; border: 1px solid var(--line); background: var(--field); }
+      input::placeholder { color: var(--soft); opacity: 1; }
+      :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <noscript>ezguesser needs JavaScript to play songs. Turn it on and reload the page.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

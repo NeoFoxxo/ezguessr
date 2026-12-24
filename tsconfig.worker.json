@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // Cloudflare's own globals come from worker-configuration.d.ts, in place of the browser's.
+    "lib": ["ES2024"],
+    "types": []
+  },
+  "include": ["worker/**/*.ts", "worker-configuration.d.ts"]
+}
