@@ -49,7 +49,7 @@ export const PRESETS: { category: string; playlists: Preset[] }[] = [
       { id: "9e4e21fc-b5b7-462e-84cb-f9ccb61b9ca6", name: "Lorde", cover: "6cbc82f1/c115/4792/998c/63e3b4c3d88b" },
       { id: "8d2777a4-f89a-475a-b228-881ab26522a4", name: "Oasis", cover: "17ef5648/4848/4374/ade3/26da8833fd11" },
       { id: "a0ff5c1e-b239-444c-bbbf-5291b9337326", name: "The Rolling Stones", cover: "a0522e3a/e677/4571/9ff4/e4f97a4e4af7" },
-      { id: "e4b43fa9-20de-4c15-b187-0c489b5b1016", name: "Bladee", cover: "c0622d31/532f/4627/b230/130463346fee" },
+      { id: "3b56269c-4474-4019-9f19-61b93ef3d921", name: "Bladee", cover: "c0622d31/532f/4627/b230/130463346fee" },
       { id: "6d3cecfa-6f83-4b94-8bcf-343623917b4f", name: "Jane Remover", cover: "3cc5ea41/de12/4e2c/8427/e727249ee45e" },
       { id: "1a415ce4-d63f-4e98-9dfd-1d03a6e67746", name: "Flume", cover: "27dc856a/291d/4b97/82bd/2db30445bb21" },
       { id: "b14c1856-e076-41e9-bb2a-d62db901f259", name: "Twenty One Pilots", cover: "7bce78ef/93c7/48c4/99f9/64691f226d71" },
