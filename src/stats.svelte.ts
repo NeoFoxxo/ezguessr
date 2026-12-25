@@ -36,6 +36,10 @@ function readGuesses(key: string): Guesses {
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => isCount(entry[1])));
 }
 
+const highScoreKey = (playlistId: string) => `ezguesser:high-score:${playlistId}`;
+
+export const readHighScore = (playlistId: string) => readCount(local, highScoreKey(playlistId));
+
 export class Stats {
   #streakKey: string;
   #highScoreKey: string;
@@ -47,7 +51,7 @@ export class Stats {
 
   constructor(playlistId: string) {
     this.#streakKey = `ezguesser:streak:${playlistId}`;
-    this.#highScoreKey = `ezguesser:high-score:${playlistId}`;
+    this.#highScoreKey = highScoreKey(playlistId);
     this.#guessesKey = `ezguesser:guesses:${playlistId}`;
     this.streak = readCount(session, this.#streakKey);
     this.highScore = Math.max(this.streak, readCount(local, this.#highScoreKey));

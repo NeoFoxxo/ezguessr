@@ -1,7 +1,12 @@
 <script lang="ts">
   import { PRESETS } from "./presets.ts";
+  import { readHighScore } from "./stats.svelte.ts";
 
   let { loading, pick }: { loading: boolean; pick: (id: string) => void } = $props();
+
+  const readHighScores = () =>
+    Object.fromEntries(PRESETS.flatMap(({ playlists }) => playlists.map(({ id }) => [id, readHighScore(id)])));
+  let highScores = $state.raw(readHighScores());
 
   // Cards are links, so they can be opened in a new tab. A plain click loads the playlist without reloading the page.
   function click(event: MouseEvent, id: string) {
@@ -11,6 +16,9 @@
   }
 </script>
 
+<!-- Only fires for changes made in other tabs, such as a playlist opened in a new one. -->
+<svelte:window onstorage={() => (highScores = readHighScores())} />
+
 {#each PRESETS as { category, playlists } (category)}
   <section aria-labelledby="category-{category}">
     <h2 id="category-{category}">{category}</h2>
@@ -19,12 +27,12 @@
         <li>
           <a class="card" href="/?playlist={id}" aria-disabled={loading} onclick={(event) => click(event, id)}>
             <img src="https://resources.tidal.com/images/{cover}/320x320.jpg" alt="" width="320" height="320" loading="lazy" />
-            <span>{name}</span>
-          </a>
-          <a class="tidal" href="https://tidal.com/playlist/{id}" target="_blank" rel="noopener" title="Open on TIDAL" aria-label="Open {name} on TIDAL">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-            </svg>
+            <div>
+              {name}
+              {#if highScores[id]}
+                <p>High score <strong>{highScores[id]}</strong></p>
+              {/if}
+            </div>
           </a>
         </li>
       {/each}
@@ -47,9 +55,6 @@
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  li {
-    position: relative;
   }
   .card {
     display: flex;
@@ -76,27 +81,20 @@
     object-fit: cover;
     background: var(--field);
   }
-  /* The space on the right is for the TIDAL link, which can't be inside the card's link. */
-  span {
+  .card div {
     min-height: 3.6rem;
-    padding: 0.55rem 2.4rem 0.55rem 0.7rem;
-    font-size: 0.95rem;
+    padding: 0.55rem 0.7rem;
+    font-size: 1.05rem;
     line-height: 1.3;
     overflow-wrap: anywhere;
   }
-  .tidal {
-    position: absolute;
-    right: 0.2rem;
-    bottom: 0.2rem;
-    display: grid;
-    place-items: center;
-    width: 2.2rem;
-    height: 2.2rem;
-    border-radius: 6px;
-    color: var(--soft);
+  p {
+    margin-top: 0.2rem;
+    font-size: 0.9rem;
+    font-weight: 600;
   }
-  .tidal:hover {
-    color: var(--text);
+  strong {
+    color: var(--close);
   }
   @media (max-width: 30rem) {
     ul {
