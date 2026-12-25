@@ -7,9 +7,12 @@ export interface Song {
   isrc?: string; // Spotify's embed page doesn't have these
 }
 
+export type Service = "spotify" | "tidal";
+
 export type CutReason = "api_failed" | "embed" | "interrupted" | "too_long";
 
 export interface Playlist {
+  service: Service;
   name: string;
   songs: Song[];
   skipped: number; // Entries that aren't playable songs
@@ -17,11 +20,18 @@ export interface Playlist {
   cut?: { reason: CutReason; loaded: number; total?: number };
 }
 
+// TIDAL playlists are sent in parts, as a long one takes more requests than the Worker can make at once.
+export interface PlaylistPart {
+  name: string;
+  songs: Song[];
+  skipped: number;
+  total: number; // Entries in the whole playlist
+  next?: string; // The cursor for the next part, left out at the end
+}
+
 export interface TrackMatch {
   id: string;
 }
-
-export type Service = "spotify" | "tidal";
 
 export type WorkerErrorCode =
   | `${Service}_${"busy" | "down" | "changed" | "setup"}`

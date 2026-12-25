@@ -110,6 +110,10 @@
   nextSong();
 </script>
 
+<nav>
+  <a href="/">ezguesser</a>
+</nav>
+
 <header>
   <h1>{playlist.name}</h1>
   <button onclick={leave}>Change playlist</button>
@@ -156,6 +160,23 @@
 {/if}
 
 <style>
+  /* The shadow carries the bar's colour to both edges of the window without making the page scroll sideways. */
+  nav {
+    margin: -1.5rem 0 1.5rem;
+    background: var(--field);
+    box-shadow: 0 0 0 100vmax var(--field);
+    clip-path: inset(0 -100vmax);
+  }
+  nav a {
+    display: inline-block;
+    padding: 0.7rem 0;
+    font-weight: 600;
+    color: inherit;
+    text-decoration: none;
+  }
+  nav a:hover {
+    text-decoration: underline;
+  }
   header {
     display: flex;
     align-items: center;

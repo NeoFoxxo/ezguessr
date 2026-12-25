@@ -1,12 +1,14 @@
 # ezguesser
 
-Guess songs from any public Spotify playlist by hearing the first few seconds. Playback is by TIDAL.
+Guess songs from any public Spotify or TIDAL playlist by hearing the first few seconds. Playback is by TIDAL.
 
 ## Run it
 
 Copy `.env.example` to `.env` and add a TIDAL client ID and secret.
 
-Add a Spotify client ID and secret too, from the [Spotify dashboard](https://developer.spotify.com/dashboard). Without them, or for playlists made by Spotify itself, the game reads Spotify's public embed page, which only has the first 100 songs.
+TIDAL playlists need nothing else, and load in full however long they are. TIDAL sends 20 songs at a time and limits how fast they can be read, so expect about 25 seconds for 600 songs.
+
+For Spotify playlists, add a Spotify client ID and secret too, from the [Spotify dashboard](https://developer.spotify.com/dashboard). Without them, or for playlists made by Spotify itself, the game reads Spotify's public embed page, which only has the first 100 songs.
 
 Then:
 
@@ -14,6 +16,10 @@ Then:
 npm install
 npm run dev
 ```
+
+## Change the front page playlists
+
+They're listed in `src/presets.ts`. Names and covers are copied from TIDAL (for artists, the artist's name and photo), so update them there if a playlist changes.
 
 ## Check it
 

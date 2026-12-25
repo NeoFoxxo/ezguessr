@@ -4,7 +4,7 @@ import { Hono } from "hono/tiny";
 import type { ErrorReply, TrackMatch } from "../src/types.ts";
 import { AppError } from "./request.ts";
 import { getPlaylist } from "./spotify.ts";
-import { findTrack } from "./tidal.ts";
+import { findTrack, getPlaylistPart } from "./tidal.ts";
 
 interface AppEnv {
   Bindings: Env;
@@ -28,6 +28,22 @@ app.get("/playlist/:id", cache({ cacheName: "playlists", cacheControl: "public, 
   if (reason === "api_failed" || reason === "interrupted") c.header("Cache-Control", "no-store");
   return c.json(playlist);
 });
+
+app.get(
+  "/tidal-playlist/:id",
+  cache({
+    cacheName: "playlists",
+    cacheControl: "public, max-age=600",
+    keyGenerator: (c) => `${getCountry(c)} ${c.req.url}`,
+  }),
+  async (c) => {
+    const id = c.req.param("id");
+    const cursor = c.req.query("cursor");
+    if (!id || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new AppError("bad_link", 400);
+    if (cursor && !/^[\w+/=-]{1,1000}$/.test(cursor)) throw new AppError("bad_link", 400);
+    return c.json(await getPlaylistPart(c.env, getCountry(c), id, cursor));
+  },
+);
 
 app.get(
   "/track",

@@ -120,6 +120,7 @@ async function fromApi(env: Env, id: string): Promise<Playlist | undefined> {
 
   const reason: CutReason | undefined = failed ? "interrupted" : pageCount > MAX_PAGES ? "too_long" : undefined;
   return {
+    service: "spotify",
     name: details?.name || "Spotify playlist",
     songs,
     skipped: entries.length - songs.length,
@@ -185,6 +186,7 @@ async function fromEmbed(id: string, apiFailed: boolean): Promise<Playlist> {
 
   const isCut = total === undefined ? entries.length >= EMBED_LIMIT : total > entries.length;
   return {
+    service: "spotify",
     name: playlist.name || "Spotify playlist",
     songs,
     skipped: entries.length - songs.length,

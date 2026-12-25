@@ -2,7 +2,8 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Service, WorkerErrorCode } from "../src/types.ts";
 
 const TIMEOUT = 8000;
-const LONGEST_WAIT = 2000;
+// TIDAL asks for 4 seconds after about 10 quick requests, which long playlists always reach.
+const LONGEST_WAIT: Record<Service, number> = { spotify: 2000, tidal: 5000 };
 
 // An error the page can explain. The code picks the message shown, from src/api.ts.
 export class AppError extends Error {
@@ -57,6 +58,7 @@ export async function request(
   for (let attempt = 1; ; attempt++) {
     let response: Response | undefined;
     let problem: unknown;
+    let refusal = "";
     try {
       response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT) });
       if (response.ok) {
@@ -68,7 +70,9 @@ export async function request(
           throw new AppError(`${service}_changed`, 502, "the reply wasn't JSON");
         }
       }
-      await response.body?.cancel();
+      // The reply to a refused request often says why, so it's kept for the log.
+      if (response.status === 401 || response.status === 403) refusal = (await response.text()).trim().slice(0, 500);
+      else await response.body?.cancel();
     } catch (error) {
       if (error instanceof AppError) throw error;
       problem = error;
@@ -76,11 +80,13 @@ export async function request(
 
     const status = response?.ok ? 0 : (response?.status ?? 0);
     if (status === 404 && missingOk) return;
-    if (status === 401 || status === 403) throw new AppError(`${service}_setup`, 502, `HTTP ${status}`);
+    if (status === 401 || status === 403) {
+      throw new AppError(`${service}_setup`, 502, `HTTP ${status}${refusal && ` ${refusal}`}`);
+    }
 
     if (status === 429) {
       const asked = Number(response?.headers.get("Retry-After")) * 1000;
-      if (attempt === 4 || asked > LONGEST_WAIT) throw new AppError(`${service}_busy`, 503);
+      if (attempt === 4 || asked > LONGEST_WAIT[service]) throw new AppError(`${service}_busy`, 503);
       await wait(Math.max(asked || 0, 500 * attempt + Math.random() * 500));
     } else if ((status === 0 || status >= 500) && attempt === 1) {
       await wait(300);

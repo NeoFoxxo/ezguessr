@@ -13,7 +13,7 @@
 
   let { playlist, loading, status, error, start, retry, leave }: Props = $props();
 
-  // Spotify may fix these by itself, so it's worth trying again.
+  // These may fix themselves, so it's worth trying again.
   let temporary = $derived(playlist.cut?.reason === "api_failed" || playlist.cut?.reason === "interrupted");
 
   const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
@@ -29,12 +29,12 @@
     if (cut?.reason === "api_failed")
       list.push(`Spotify's playlist service had a problem, so it only shared ${amount}.`);
     if (cut?.reason === "interrupted")
-      list.push(`Spotify stopped responding partway through, so only ${cut.loaded} of ${cut.total} songs loaded.`);
+      list.push(`${playlist.service === "tidal" ? "TIDAL" : "Spotify"} stopped responding partway through, so only ${cut.loaded} of ${cut.total} songs loaded.`);
     if (cut?.reason === "too_long")
       list.push(`This playlist is very long, so only the first ${cut.loaded} of ${cut.total} songs are included.`);
     if (skipped)
       list.push(
-        `${skipped} ${plural(skipped, "entry", "entries")} can't be played and ${plural(skipped, "was", "were")} left out, such as podcasts, local files or removed songs.`,
+        `${skipped} ${plural(skipped, "entry", "entries")} can't be played and ${plural(skipped, "was", "were")} left out, such as podcasts, videos, local files or removed songs.`,
       );
     if (songs.length === 1) list.push("There's only one song to guess, so it will be the same every time.");
     return list;

@@ -1,15 +1,17 @@
-import type { ErrorReply, WorkerErrorCode } from "./types.ts";
+import type { ErrorReply, Playlist, PlaylistPart, Song, WorkerErrorCode } from "./types.ts";
 
+// Raise this when a playlist reply changes shape, so nobody gets an old one from a cache.
+const REPLY_VERSION = 3;
 const TIMEOUT = 40000; // Very long playlists take a while
 
 type ErrorCode = WorkerErrorCode | "offline" | "unreachable" | "timeout";
 
 const MESSAGES: Record<ErrorCode, string> = {
   // Playlists
-  bad_link: "That isn't a Spotify playlist link.",
+  bad_link: "That isn't a Spotify or TIDAL playlist link.",
   not_found: "Can't find that playlist. Check the link, and that the playlist is public.",
   empty: "That playlist is empty.",
-  no_songs: "That playlist has no songs that can be played, only things like podcasts or local files.",
+  no_songs: "That playlist has no songs that can be played, only things like podcasts, videos or local files.",
   spotify_busy: "Spotify is getting too many requests right now. Wait a minute and try again.",
   spotify_down: "Spotify isn't responding. Try again in a moment.",
   spotify_changed: "Spotify sent back something unexpected, so the playlist can't be read right now.",
@@ -59,4 +61,36 @@ export async function getJson<T>(path: string): Promise<T> {
     throw new ApiError(isErrorCode(code) ? code : "unknown");
   }
   return data as T;
+}
+
+export function getSpotifyPlaylist(id: string): Promise<Playlist> {
+  return getJson<Playlist>(`/api/playlist/${id}?v=${REPLY_VERSION}`);
+}
+
+// Loads every part of a TIDAL playlist, however long it is. If a later part fails, the songs so far are kept.
+export async function getTidalPlaylist(id: string, onProgress: (loaded: number, total: number) => void): Promise<Playlist> {
+  const songs: Song[] = [];
+  let name = "";
+  let skipped = 0;
+  let total = 0;
+  let cursor: string | undefined;
+  let cut: Playlist["cut"];
+  do {
+    const params = new URLSearchParams({ v: String(REPLY_VERSION) });
+    if (cursor) params.set("cursor", cursor);
+    try {
+      const part = await getJson<PlaylistPart>(`/api/tidal-playlist/${id}?${params}`);
+      songs.push(...part.songs);
+      skipped += part.skipped;
+      ({ name, total, next: cursor } = part);
+      onProgress(songs.length + skipped, total);
+    } catch (error) {
+      if (!songs.length) throw error;
+      cut = { reason: "interrupted", loaded: songs.length + skipped, total };
+      break;
+    }
+  } while (cursor);
+
+  if (!songs.length) throw new ApiError(skipped ? "no_songs" : "empty");
+  return { service: "tidal", name, songs, skipped, cut };
 }

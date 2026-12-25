@@ -1,6 +1,8 @@
 import { plain, plainTitle } from "../src/text.ts";
-import type { Song } from "../src/types.ts";
-import { createClient } from "./request.ts";
+import type { PlaylistPart, Song } from "../src/types.ts";
+import { AppError, createClient } from "./request.ts";
+
+const PAGES_PER_PART = 5; // TIDAL sends 20 songs a page, whatever size is asked for
 
 // The parts of TIDAL's replies that are used here.
 interface Artist {
@@ -30,6 +32,16 @@ interface SearchReply {
   included?: (Artist | Track)[];
 }
 
+interface PlaylistReply {
+  data?: { attributes?: { name?: string; numberOfItems?: number } };
+}
+
+interface ItemsReply {
+  data?: { type: string; id: string }[];
+  included?: (Artist | Track)[];
+  links?: { meta?: { nextCursor?: string } };
+}
+
 const callApi = createClient("tidal", "https://auth.tidal.com/v1/oauth2/token");
 
 // Turns "PT6M10S" into 370.
@@ -38,12 +50,18 @@ function toSeconds(duration: string | undefined): number {
   return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
 }
 
-function get<T>(env: Env, path: string, params: Record<string, string> | [string, string][]): Promise<T> {
+type Params = Record<string, string> | [string, string][];
+
+function find<T>(env: Env, path: string, params: Params, missingOk = true): Promise<T | undefined> {
   const keys = { id: env.TIDAL_CLIENT_ID, secret: env.TIDAL_CLIENT_SECRET };
   return callApi<T>(keys, `https://openapi.tidal.com/v2/${path}?${new URLSearchParams(params)}`, {
     headers: { Accept: "application/vnd.api+json" },
+    missingOk,
   });
 }
+
+// The same, for addresses that always exist. A 404 is an error.
+const get = <T>(env: Env, path: string, params: Params) => find<T>(env, path, params, false) as Promise<T>;
 
 const canStream = (track: Track) => track.attributes?.availability?.includes("STREAM");
 const isHiRes = (track: Track) => track.attributes?.mediaTags?.includes("HIRES_LOSSLESS");
@@ -99,4 +117,54 @@ export async function findTrack(
   const bestIsrc = best.attributes?.isrc;
   if (isHiRes(best) && bestIsrc && bestIsrc !== isrc) best = (await findRecording(env, country, bestIsrc)) ?? best;
   return best.id;
+}
+
+// Lists the songs on one page of a playlist. Songs that can't be streamed are kept, as findTrack may know another release.
+function readSongs({ data = [], included = [] }: ItemsReply): Song[] {
+  const artists = new Map<string, string>();
+  const tracks = new Map<string, Track>();
+  for (const item of included) {
+    if (item.type === "tracks") tracks.set(item.id, item);
+    else if (item.type === "artists" && item.attributes?.name) artists.set(item.id, item.attributes.name);
+  }
+
+  return data.flatMap(({ type, id }) => {
+    const track = type === "tracks" ? tracks.get(id) : undefined;
+    const names = track?.relationships?.artists?.data?.flatMap((artist) => artists.get(artist.id) ?? []);
+    if (!track?.attributes?.title || !names?.length) return [];
+    const { title, duration, isrc } = track.attributes;
+    return { title, artists: names, seconds: toSeconds(duration), isrc };
+  });
+}
+
+// Reads the part of a playlist that starts at the cursor, or the first part without one.
+export async function getPlaylistPart(env: Env, country: string, id: string, cursor?: string): Promise<PlaylistPart> {
+  const details = await find<PlaylistReply>(env, `playlists/${id}`, { countryCode: country });
+  if (!details) throw new AppError("not_found", 404);
+
+  const songs: Song[] = [];
+  let loaded = 0;
+  let next = cursor;
+  for (let page = 0; page < PAGES_PER_PART; page++) {
+    const params: Record<string, string> = { countryCode: country, include: "items.artists" };
+    if (next) params["page[cursor]"] = next;
+    let reply: ItemsReply;
+    try {
+      reply = await get<ItemsReply>(env, `playlists/${id}/relationships/items`, params);
+      if (!Array.isArray(reply.data)) throw new AppError("tidal_changed", 502, "no items in the playlist");
+    } catch (error) {
+      // Send what did load. The next part starts from the page that failed, so it gets another try.
+      if (!page) throw error;
+      console.error(error);
+      break;
+    }
+    const found = readSongs(reply);
+    songs.push(...found);
+    loaded += reply.data?.length ?? 0;
+    next = reply.links?.meta?.nextCursor;
+    if (!next) break;
+  }
+
+  const { name, numberOfItems } = details.data?.attributes ?? {};
+  return { name: name || "TIDAL playlist", songs, skipped: loaded - songs.length, total: numberOfItems ?? loaded, next };
 }

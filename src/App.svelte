@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { getJson } from "./api.ts";
+  import { getSpotifyPlaylist, getTidalPlaylist } from "./api.ts";
   import { errorMessage } from "./errors.ts";
   import Game from "./Game.svelte";
+  import Presets from "./Presets.svelte";
   import type { Playlist } from "./types.ts";
   import Warning from "./Warning.svelte";
 
-  // Raise this when the playlist reply changes shape, so nobody gets an old one from a cache.
-  const REPLY_VERSION = 2;
-  const SHOW_LOADED = 2000; // How long the success message shows before the game starts
+  const SHOW_LOADED = 500; // How long the success message shows before the game starts
 
   let link = $state("");
   let error = $state("");
@@ -25,24 +24,36 @@
 
   // Accepts a playlist link, a spotify:playlist: address or just the ID.
   function getPlaylistId(text: string): string | undefined {
-    return text.trim().match(/(?:^|playlist[/:])([A-Za-z0-9]{22})(?![A-Za-z0-9])/)?.[1];
+    const trimmed = text.trim();
+    const spotify = trimmed.match(/(?:^|playlist[/:])([A-Za-z0-9]{22})(?![A-Za-z0-9])/)?.[1];
+    const tidal = trimmed.match(/(?:^|playlist\/)([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?![\w-])/i)?.[1];
+    return spotify ?? tidal?.toLowerCase();
   }
 
+  // Only TIDAL's IDs have dashes.
+  const isTidal = (id: string) => id.includes("-");
+
   function explainBadLink(text: string): string {
-    if (!text.trim()) return "Paste a Spotify playlist link first.";
+    if (!text.trim()) return "Paste a Spotify or TIDAL playlist link first.";
     if (/spotify\.link|spotify\.app\.link/.test(text))
       return "Short Spotify links don't work here. Open it, then copy the full link from Spotify.";
     const kind = text.match(/spotify.*\b(album|track|artist|episode|show|user)[/:]/)?.[1];
     if (kind) return "That Spotify link isn't for a playlist. Open a playlist and copy its link.";
-    return "That isn't a Spotify playlist link.";
+    if (/tidal\.com.*\b(album|track|artist|video|mix)\//.test(text))
+      return "That TIDAL link isn't for a playlist. Open a playlist and copy its link.";
+    return "That isn't a Spotify or TIDAL playlist link.";
   }
 
   async function load(id: string) {
     loading = true;
     error = "";
-    status = "Loading the playlist from Spotify...";
+    status = `Loading the playlist from ${isTidal(id) ? "TIDAL" : "Spotify"}...`;
     try {
-      const reply = await getJson<Playlist>(`/api/playlist/${id}?v=${REPLY_VERSION}`);
+      const reply = isTidal(id)
+        ? await getTidalPlaylist(id, (loaded, total) => {
+            status = `Loading the playlist from TIDAL... ${loaded} of ${total} songs.`;
+          })
+        : await getSpotifyPlaylist(id);
       playlistId = id;
       history.replaceState(null, "", `?playlist=${id}`);
       if (!isIncomplete(reply)) {
@@ -68,6 +79,13 @@
     else error = explainBadLink(link);
   }
 
+  // Progress and errors show under the form, which can be off screen when a card is picked.
+  function pick(id: string) {
+    link = `https://tidal.com/playlist/${id}`;
+    scrollTo({ top: 0 });
+    load(id);
+  }
+
   function leave() {
     playlist = null;
     accepted = false;
@@ -79,7 +97,7 @@
   const saved = new URLSearchParams(location.search).get("playlist");
   if (saved) {
     const id = getPlaylistId(saved);
-    link = id ? `https://open.spotify.com/playlist/${id}` : saved;
+    link = id ? `https://${isTidal(id) ? "tidal.com" : "open.spotify.com"}/playlist/${id}` : saved;
     if (id) load(id);
     else error = explainBadLink(saved);
   }
@@ -92,16 +110,17 @@
     <Game {playlist} {leave} />
   {:else}
     <h1>ezguesser</h1>
-    <p>Paste a Spotify playlist, hear the start of a random song from it, and guess what it is.</p>
+    <p>Pick a playlist below or paste one from Spotify or TIDAL, hear the start of a random song from it, and guess what it is.</p>
     <form onsubmit={submit}>
       <label for="link">Playlist link</label>
       <div>
-        <input id="link" bind:value={link} placeholder="https://open.spotify.com/playlist/..." autocomplete="off" spellcheck="false" />
+        <input id="link" bind:value={link} placeholder="https://tidal.com/playlist/..." autocomplete="off" spellcheck="false" />
         <button class="main" disabled={loading}>{loading ? "Loading" : "Start"}</button>
       </div>
       <p role="status">{status}</p>
       <p role="alert">{error}</p>
     </form>
+    <Presets {loading} {pick} />
   {/if}
 
   {#snippet failed()}
@@ -113,7 +132,7 @@
 
 <style>
   h1 {
-    margin: 12vh 0 0.5rem;
+    margin: 5vh 0 0.5rem;
     font-size: 2.25rem;
     line-height: 1.2;
   }
