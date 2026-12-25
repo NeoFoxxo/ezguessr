@@ -11,7 +11,8 @@
   "vars": { "TIDAL_COUNTRY": "AU" },
   "observability": {
     "logs": {
-      "enabled": false,
+      "enabled": true,
+      "persist": true,
       "invocation_logs": true
     }
   }
