@@ -6,7 +6,7 @@ type Guesses = Record<string, number>; // Seconds unlocked to the number of gues
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
 // Browsers can block storage, and players can edit it. The game carries on without it either way.
-function read(storage: () => Storage, key: string): unknown {
+export function read(storage: () => Storage, key: string): unknown {
   try {
     return JSON.parse(storage().getItem(key) ?? "null");
   } catch {
@@ -14,7 +14,7 @@ function read(storage: () => Storage, key: string): unknown {
   }
 }
 
-function write(storage: () => Storage, key: string, value: unknown) {
+export function write(storage: () => Storage, key: string, value: unknown) {
   try {
     storage().setItem(key, JSON.stringify(value));
   } catch {
@@ -22,7 +22,7 @@ function write(storage: () => Storage, key: string, value: unknown) {
   }
 }
 
-const local = () => localStorage;
+export const local = () => localStorage;
 const session = () => sessionStorage;
 
 function readCount(storage: () => Storage, key: string): number {

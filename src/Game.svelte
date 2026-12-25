@@ -4,7 +4,7 @@
   import GuessBox from "./GuessBox.svelte";
   import Player from "./Player.svelte";
   import StatsDialog from "./StatsDialog.svelte";
-  import { Stats } from "./stats.svelte.ts";
+  import { local, read, Stats, write } from "./stats.svelte.ts";
   import { plain, plainTitle } from "./text.ts";
   import type { Playlist, Song, TrackMatch } from "./types.ts";
 
@@ -31,6 +31,8 @@
   let { playlist, playlistId, leave }: Props = $props();
 
   const CLIPS = [1, 2, 4, 7, 11, 16]; // Seconds unlocked at each guess, same as Heardle
+  const SHORT_CLIP = 0.1; // Optional extra guess before the others
+  const SHORT_CLIP_KEY = "ezguesser:short-clip";
   const MOST_MISSES = 10; // Songs in a row TIDAL can be missing before asking whether to go on
 
   // The playlist never changes while this component exists.
@@ -41,11 +43,24 @@
   let unplayed: Song[] = [];
   let upcoming: Promise<PickedSong> | undefined;
 
+  let shortClip = $state(read(local, SHORT_CLIP_KEY) === true);
+  let clips = $state.raw(getClips()); // Fixed once a round's first guess is made
   let song = $state.raw<PickedSong | null>(null);
   let guesses = $state.raw<Guess[]>([]);
   let outcome = $state<"" | "won" | "lost">(""); // Empty until the round is over
   let problem = $state.raw<Problem | null>(null);
   let showStats = $state(false);
+
+  let statsClips = $derived(shortClip || stats.guesses[SHORT_CLIP] ? [SHORT_CLIP, ...CLIPS] : CLIPS);
+
+  function getClips(): number[] {
+    return shortClip ? [SHORT_CLIP, ...CLIPS] : CLIPS;
+  }
+
+  function saveShortClip() {
+    write(local, SHORT_CLIP_KEY, shortClip);
+    if (!guesses.length) clips = getClips();
+  }
 
   // Picks a random song TIDAL has. Every song comes up once before any repeats.
   async function pickSong(): Promise<PickedSong> {
@@ -80,6 +95,7 @@
     problem = null;
     outcome = "";
     guesses = [];
+    clips = getClips();
     song = null;
     try {
       song = await pick;
@@ -100,7 +116,7 @@
     const artists = song.artists.map(plain);
     const sameArtist = !!picked?.artists.some((artist) => artists.includes(plain(artist)));
     const right = !!picked && sameArtist && plainTitle(picked.title) === plainTitle(song.title);
-    const seconds = CLIPS[guesses.length];
+    const seconds = clips[guesses.length];
     if (picked && seconds) stats.recordGuess(seconds); // Skips aren't guesses
     guesses = [
       ...guesses,
@@ -110,7 +126,7 @@
       },
     ];
     if (right) outcome = "won";
-    else if (guesses.length === CLIPS.length) outcome = "lost";
+    else if (guesses.length === clips.length) outcome = "lost";
     if (outcome) stats.recordRound(right);
   }
 
@@ -129,7 +145,7 @@
 </nav>
 
 {#if showStats}
-  <StatsDialog name={playlist.name} {stats} clips={CLIPS} close={() => (showStats = false)} />
+  <StatsDialog name={playlist.name} {stats} clips={statsClips} close={() => (showStats = false)} />
 {/if}
 
 <header>
@@ -137,8 +153,13 @@
   <button onclick={leave}>Change playlist</button>
 </header>
 
+<label>
+  <input type="checkbox" bind:checked={shortClip} onchange={saveShortClip} />
+  Start at {SHORT_CLIP}s{shortClip === clips.includes(SHORT_CLIP) ? "" : " (changes next song)"}
+</label>
+
 <ol aria-label="Your guesses">
-  {#each CLIPS.map((_, i) => guesses[i]) as past, i}
+  {#each clips.map((_, i) => guesses[i]) as past, i}
     <li class={[past?.kind, { current: !outcome && i === guesses.length }]}>
       {#if past}
         <span>{past.text}</span>
@@ -164,7 +185,7 @@
   {/if}
 
   {#key song}
-    <Player id={song?.id} clips={CLIPS} step={guesses.length} finished={!!outcome} skipSong={nextSong} />
+    <Player id={song?.id} {clips} step={guesses.length} finished={!!outcome} skipSong={nextSong} />
   {/key}
 
   {#if outcome}
@@ -234,6 +255,22 @@
   }
   h2 {
     font-size: 1.5rem;
+  }
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-top: 1rem;
+    color: var(--soft);
+    cursor: pointer;
+  }
+  input {
+    flex: none;
+    width: 1.1rem;
+    height: 1.1rem;
+    margin: 0;
+    accent-color: var(--text);
+    cursor: pointer;
   }
   ol {
     margin: 1.5rem 0;
