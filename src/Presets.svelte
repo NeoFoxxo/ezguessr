@@ -2,6 +2,13 @@
   import { PRESETS } from "./presets.ts";
 
   let { loading, pick }: { loading: boolean; pick: (id: string) => void } = $props();
+
+  // Cards are links, so they can be opened in a new tab. A plain click loads the playlist without reloading the page.
+  function click(event: MouseEvent, id: string) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (!loading) pick(id);
+  }
 </script>
 
 {#each PRESETS as { category, playlists } (category)}
@@ -10,11 +17,11 @@
     <ul>
       {#each playlists as { id, name, cover } (id)}
         <li>
-          <button disabled={loading} onclick={() => pick(id)}>
+          <a class="card" href="/?playlist={id}" aria-disabled={loading} onclick={(event) => click(event, id)}>
             <img src="https://resources.tidal.com/images/{cover}/320x320.jpg" alt="" width="320" height="320" loading="lazy" />
             <span>{name}</span>
-          </button>
-          <a href="https://tidal.com/playlist/{id}" target="_blank" rel="noopener" title="Open on TIDAL" aria-label="Open {name} on TIDAL">
+          </a>
+          <a class="tidal" href="https://tidal.com/playlist/{id}" target="_blank" rel="noopener" title="Open on TIDAL" aria-label="Open {name} on TIDAL">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
               <path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
@@ -44,14 +51,22 @@
   li {
     position: relative;
   }
-  button {
+  .card {
     display: flex;
     flex-direction: column;
-    width: 100%;
     height: 100%;
-    padding: 0;
     overflow: hidden;
-    text-align: left;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .card:hover:not([aria-disabled="true"]) {
+    background: var(--field);
+  }
+  .card[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: default;
   }
   img {
     display: block;
@@ -61,7 +76,7 @@
     object-fit: cover;
     background: var(--field);
   }
-  /* The space on the right is for the link, which can't be inside the button. */
+  /* The space on the right is for the TIDAL link, which can't be inside the card's link. */
   span {
     min-height: 3.6rem;
     padding: 0.55rem 2.4rem 0.55rem 0.7rem;
@@ -69,7 +84,7 @@
     line-height: 1.3;
     overflow-wrap: anywhere;
   }
-  a {
+  .tidal {
     position: absolute;
     right: 0.2rem;
     bottom: 0.2rem;
@@ -80,7 +95,7 @@
     border-radius: 6px;
     color: var(--soft);
   }
-  a:hover {
+  .tidal:hover {
     color: var(--text);
   }
   @media (max-width: 30rem) {

@@ -114,7 +114,7 @@
     <form onsubmit={submit}>
       <label for="link">Playlist link</label>
       <div>
-        <input id="link" bind:value={link} placeholder="https://tidal.com/playlist/..." autocomplete="off" spellcheck="false" />
+        <input id="link" bind:value={link} placeholder="Spotify or TIDAL playlist link" autocomplete="off" spellcheck="false" />
         <button class="main" disabled={loading}>{loading ? "Loading" : "Start"}</button>
       </div>
       <p role="status">{status}</p>

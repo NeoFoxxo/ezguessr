@@ -12,6 +12,7 @@ export const PRESETS: { category: string; playlists: Preset[] }[] = [
   {
     category: "Decades",
     playlists: [
+      { id: "edf3b7d2-cb42-41d7-93c0-afa2a395521b", name: "TIDAL's Top Hits", cover: "5ba6fb0c/3350/41d0/9887/d2d640fc426a" },
       { id: "f589f9b8-d745-46aa-9278-0013421d6647", name: "Remember... the 2010s", cover: "93e42de2/4fed/4a03/a314/cbc009929ccc" },
       { id: "8f193f4a-73db-403b-a48f-293add12f6fd", name: "Remember... the 2000s", cover: "c00153fa/b475/4d82/9097/4f1b8b4fdf8f" },
       { id: "549e6e94-05f2-4c5c-91d5-92a08a03665a", name: "Remember... the 1990s", cover: "39dcfb02/fa45/4df4/ad1b/9bab68e34e3f" },
@@ -23,6 +24,10 @@ export const PRESETS: { category: string; playlists: Preset[] }[] = [
   {
     category: "Genres",
     playlists: [
+      { id: "ed9f3bf6-2149-4f18-b664-a56ff27ea130", name: "Viral Hype: Rap", cover: "0ff6c500/edab/4486/95f9/355a1324f512" },
+      { id: "406948b1-a8d4-493d-9672-90df47580540", name: "Rap Hits", cover: "b10dcce4/abf3/4ae2/a84e/9dc028803e17" },
+      { id: "36ea71a8-445e-41a4-82ab-6628c581535d", name: "Pop Hits", cover: "0685b6c1/c5b5/4aab/a57f/6d5cc5c58abe" },
+      { id: "94fe2b9b-096d-4b39-8129-d5b8e774e9b3", name: "Rock Hits", cover: "29798a19/7c48/41ab/8b50/a0f23ea02bb4" },
       { id: "9262301e-58de-4eb9-b73c-d62cecd15689", name: "2010s Hip-Hop Hits", cover: "8341c065/fc5f/4946/9c19/1a974e32c589" },
       { id: "626d146b-04f6-4936-bbf6-a65318f740a1", name: "2010s Pop Hits", cover: "1892897c/292c/469b/8d11/24261d89e82d" },
       { id: "b175c792-9e49-4b8d-8e03-f0b92eb6d7ab", name: "2010s Rock Hits", cover: "c1e35cf3/2ed5/410f/8736/6aebbf6b829e" },
