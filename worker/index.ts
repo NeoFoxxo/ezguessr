@@ -18,7 +18,7 @@ function getCountry(c: Context<AppEnv>): string {
   return typeof country === "string" && /^[A-Z]{2}$/.test(country) && country !== "XX" ? country : c.env.TIDAL_COUNTRY;
 }
 
-app.get("/playlist/:id", cache({ cacheName: "playlists", cacheControl: "public, max-age=600" }), async (c) => {
+app.get("/playlist/:id", cache({ cacheName: "playlists", cacheControl: "public, max-age=86400" }), async (c) => {
   const id = c.req.param("id");
   if (!id || !/^[A-Za-z0-9]{22}$/.test(id)) throw new AppError("bad_link", 400);
 
@@ -33,7 +33,7 @@ app.get(
   "/tidal-playlist/:id",
   cache({
     cacheName: "playlists",
-    cacheControl: "public, max-age=600",
+    cacheControl: "public, max-age=86400",
     keyGenerator: (c) => `${getCountry(c)} ${c.req.url}`,
   }),
   async (c) => {
