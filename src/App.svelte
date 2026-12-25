@@ -13,7 +13,7 @@
   let loading = $state(false);
   let status = $state(""); // How loading is going
   let playlist = $state.raw<Playlist | null>(null);
-  let playlistId: string | undefined;
+  let playlistId = $state("");
   let accepted = $state(false); // Whether to play despite missing songs
 
   let incomplete = $derived(!!playlist && isIncomplete(playlist));
@@ -107,7 +107,7 @@
   {#if playlist && incomplete && !accepted}
     <Warning {playlist} {loading} {status} {error} {leave} start={() => (accepted = true)} {retry} />
   {:else if playlist}
-    <Game {playlist} {leave} />
+    <Game {playlist} {playlistId} {leave} />
   {:else}
     <h1>ezguesser</h1>
     <p>Pick a playlist below or paste one from Spotify or TIDAL, hear the start of a random song from it, and guess what it is.</p>

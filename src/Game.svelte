@@ -3,11 +3,14 @@
   import { errorMessage, PickError } from "./errors.ts";
   import GuessBox from "./GuessBox.svelte";
   import Player from "./Player.svelte";
+  import StatsDialog from "./StatsDialog.svelte";
+  import { Stats } from "./stats.svelte.ts";
   import { plain, plainTitle } from "./text.ts";
   import type { Playlist, Song, TrackMatch } from "./types.ts";
 
   interface Props {
     playlist: Playlist;
+    playlistId: string;
     leave: () => void;
   }
 
@@ -25,7 +28,7 @@
     button: string; // Empty if the playlist can't be played
   }
 
-  let { playlist, leave }: Props = $props();
+  let { playlist, playlistId, leave }: Props = $props();
 
   const CLIPS = [1, 2, 4, 7, 11, 16]; // Seconds unlocked at each guess, same as Heardle
   const MOST_MISSES = 10; // Songs in a row TIDAL can be missing before asking whether to go on
@@ -33,6 +36,8 @@
   // The playlist never changes while this component exists.
   // svelte-ignore state_referenced_locally
   let songs = playlist.songs;
+  // svelte-ignore state_referenced_locally
+  const stats = new Stats(playlistId);
   let unplayed: Song[] = [];
   let upcoming: Promise<PickedSong> | undefined;
 
@@ -40,6 +45,7 @@
   let guesses = $state.raw<Guess[]>([]);
   let outcome = $state<"" | "won" | "lost">(""); // Empty until the round is over
   let problem = $state.raw<Problem | null>(null);
+  let showStats = $state(false);
 
   // Picks a random song TIDAL has. Every song comes up once before any repeats.
   async function pickSong(): Promise<PickedSong> {
@@ -94,6 +100,8 @@
     const artists = song.artists.map(plain);
     const sameArtist = !!picked?.artists.some((artist) => artists.includes(plain(artist)));
     const right = !!picked && sameArtist && plainTitle(picked.title) === plainTitle(song.title);
+    const seconds = CLIPS[guesses.length];
+    if (picked && seconds) stats.recordGuess(seconds); // Skips aren't guesses
     guesses = [
       ...guesses,
       {
@@ -103,6 +111,7 @@
     ];
     if (right) outcome = "won";
     else if (guesses.length === CLIPS.length) outcome = "lost";
+    if (outcome) stats.recordRound(right);
   }
 
   const NOTES: Record<Guess["kind"], string> = { right: "Correct", close: "Right artist", wrong: "Wrong", skipped: "" };
@@ -112,7 +121,16 @@
 
 <nav>
   <a href="/">ezguesser</a>
+  <div>
+    <span>Streak <strong>{stats.streak}</strong></span>
+    <span>High score <strong>{stats.highScore}</strong></span>
+    <button onclick={() => (showStats = true)}>View stats</button>
+  </div>
 </nav>
+
+{#if showStats}
+  <StatsDialog name={playlist.name} {stats} clips={CLIPS} close={() => (showStats = false)} />
+{/if}
 
 <header>
   <h1>{playlist.name}</h1>
@@ -162,6 +180,11 @@
 <style>
   /* The shadow carries the bar's colour to both edges of the window without making the page scroll sideways. */
   nav {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 1rem;
     margin: -1.5rem 0 1.5rem;
     background: var(--field);
     box-shadow: 0 0 0 100vmax var(--field);
@@ -173,6 +196,24 @@
     font-weight: 600;
     color: inherit;
     text-decoration: none;
+  }
+  nav div {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.4rem 0;
+    font-size: 1rem;
+    color: var(--soft);
+  }
+  nav strong {
+    color: var(--text);
+  }
+  nav button {
+    padding: 0.3rem 0.7rem;
+    color: var(--text);
+  }
+  nav button:hover:not(:disabled) {
+    background: var(--line);
   }
   nav a:hover {
     text-decoration: underline;
