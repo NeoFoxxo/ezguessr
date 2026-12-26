@@ -60,8 +60,8 @@ app.get(
     const isrc = c.req.query("isrc")?.match(/^[A-Z0-9]{12}$/i)?.[0];
     if (!title || !artists?.[0]) throw new AppError("bad_song", 400);
 
-    const id = await findTrack(c.env, getCountry(c), { title, artists, seconds, isrc });
-    return id ? c.json({ id } satisfies TrackMatch) : c.json({ error: "not_on_tidal" } satisfies ErrorReply, 404);
+    const track = await findTrack(c.env, getCountry(c), { title, artists, seconds, isrc });
+    return track ? c.json(track satisfies TrackMatch) : c.json({ error: "not_on_tidal" } satisfies ErrorReply, 404);
   },
 );
 

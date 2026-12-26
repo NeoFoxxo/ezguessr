@@ -31,6 +31,7 @@ export interface PlaylistPart {
 
 export interface TrackMatch {
   id: string;
+  year?: number; // When it first came out, if TIDAL says
 }
 
 // Where to download a song's 30 second preview. The addresses stop working after an hour.

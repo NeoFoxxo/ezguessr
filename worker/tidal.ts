@@ -1,5 +1,5 @@
 import { plain, plainTitle } from "../src/text.ts";
-import type { PlaylistPart, Preview, Song } from "../src/types.ts";
+import type { PlaylistPart, Preview, Song, TrackMatch } from "../src/types.ts";
 import { AppError, createClient } from "./request.ts";
 
 const PAGES_PER_PART = 5; // TIDAL sends 20 songs a page, whatever size is asked for
@@ -24,8 +24,15 @@ interface Track {
   relationships?: { artists?: { data?: { id: string }[] } };
 }
 
+interface Album {
+  type: "albums";
+  id: string;
+  attributes?: { releaseDate?: string };
+}
+
 interface TracksReply {
   data?: Track[];
+  included?: Album[];
 }
 
 interface SearchReply {
@@ -70,26 +77,38 @@ const get = <T>(env: Env, path: string, params: Params) => find<T>(env, path, pa
 const canStream = (track: Track) => track.attributes?.availability?.includes("STREAM");
 const isHiRes = (track: Track) => track.attributes?.mediaTags?.includes("HIRES_LOSSLESS");
 
-// Finds a release of one exact recording. Artists can make a preview start partway through a song, and TIDAL
-// doesn't say when they have. It only seems to happen on hi-res releases, so this prefers any other kind.
-async function findRecording(env: Env, country: string, isrc: string): Promise<Track | undefined> {
+// The year of the earliest album. A recording is often on later reissues and compilations too.
+function firstYear(albums: Album[]): number | undefined {
+  const years = albums.map((album) => Number(album.attributes?.releaseDate?.slice(0, 4))).filter((year) => year > 0);
+  return years.length ? Math.min(...years) : undefined;
+}
+
+// Finds a release of one exact recording, and the year it first came out. Artists can make a preview start partway
+// through a song, and TIDAL doesn't say when they have. It only seems to happen on hi-res releases, so this prefers
+// any other kind.
+async function findRecording(env: Env, country: string, isrc: string): Promise<TrackMatch | undefined> {
   try {
-    const { data = [] } = await get<TracksReply>(env, "tracks", { "filter[isrc]": isrc, countryCode: country });
+    const { data = [], included = [] } = await get<TracksReply>(env, "tracks", {
+      "filter[isrc]": isrc,
+      countryCode: country,
+      include: "albums",
+    });
     const releases = data.filter(canStream);
-    return releases.find((track) => !isHiRes(track)) ?? releases[0];
+    const best = releases.find((track) => !isHiRes(track)) ?? releases[0];
+    return best && { id: best.id, year: firstYear(included) };
   } catch (error) {
     console.error(error); // Searching by title can still find it
   }
 }
 
-// Finds the TIDAL track ID for a Spotify song, or undefined if TIDAL doesn't have it.
+// Finds the TIDAL track for a Spotify song, or undefined if TIDAL doesn't have it.
 export async function findTrack(
   env: Env,
   country: string,
   { title, artists, seconds, isrc }: Song,
-): Promise<string | undefined> {
+): Promise<TrackMatch | undefined> {
   const exact = isrc && (await findRecording(env, country, isrc));
-  if (exact) return exact.id;
+  if (exact) return exact;
 
   const wantedTitle = plainTitle(title);
   const wantedArtists = new Set(artists.map(plain));
@@ -119,8 +138,8 @@ export async function findTrack(
   if (!best) return;
 
   const bestIsrc = best.attributes?.isrc;
-  if (isHiRes(best) && bestIsrc && bestIsrc !== isrc) best = (await findRecording(env, country, bestIsrc)) ?? best;
-  return best.id;
+  const recording = bestIsrc && bestIsrc !== isrc ? await findRecording(env, country, bestIsrc) : undefined;
+  return { id: (isHiRes(best) && recording?.id) || best.id, year: recording?.year };
 }
 
 // Decodes the first base64 data address in some text.

@@ -192,7 +192,7 @@
   {#if outcome && song}
     <div class="answer" role="status">
       <h2>{outcome === "won" ? "You got it" : "Out of guesses"}</h2>
-      <p>{song.title} by {song.artists.join(", ")}</p>
+      <p>{song.title} by {song.artists.join(", ")}{#if song.year}{" "}<span>· {song.year}</span>{/if}</p>
     </div>
   {/if}
 
@@ -327,6 +327,10 @@
   }
   .answer {
     margin-bottom: 1rem;
+  }
+  .answer span {
+    color: var(--soft);
+    white-space: nowrap; /* Keeps the dot with the year */
   }
   [role="alert"] {
     margin-bottom: 1rem;
