@@ -9,7 +9,7 @@ export interface Song {
 
 export type Service = "spotify" | "tidal";
 
-export type CutReason = "api_failed" | "embed" | "interrupted" | "too_long";
+export type CutReason = "embed" | "interrupted";
 
 export interface Playlist {
   service: Service;

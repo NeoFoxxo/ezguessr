@@ -92,13 +92,13 @@ describe("createClient", () => {
   });
 
   it("reports missing keys", async () => {
-    const client = createClient("spotify", TOKEN_URL);
-    await expect(client({ id: "", secret: "" }, URL)).rejects.toMatchObject({ code: "spotify_setup" });
+    const client = createClient("tidal", TOKEN_URL);
+    await expect(client({ id: "", secret: "" }, URL)).rejects.toMatchObject({ code: "tidal_setup" });
   });
 
   it("reports wrong keys", async () => {
     network.use(http.post(TOKEN_URL, status(400)));
-    const client = createClient("spotify", TOKEN_URL);
-    await expect(client(KEYS, URL)).rejects.toMatchObject({ code: "spotify_setup" });
+    const client = createClient("tidal", TOKEN_URL);
+    await expect(client(KEYS, URL)).rejects.toMatchObject({ code: "tidal_setup" });
   });
 });

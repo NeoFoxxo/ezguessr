@@ -1,7 +1,7 @@
 import type { ErrorReply, Playlist, PlaylistPart, Song, TrackMatch, WorkerErrorCode } from "./types.ts";
 
 // Raise this when a playlist reply changes shape, so nobody gets an old one from a cache.
-const REPLY_VERSION = 3;
+const REPLY_VERSION = 4;
 const TIMEOUT = 40000; // Very long playlists take a while
 
 type ErrorCode = WorkerErrorCode | "offline" | "unreachable" | "timeout";

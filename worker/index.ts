@@ -24,11 +24,7 @@ app.get("/playlist/:id", cache({ cacheName: "playlists", cacheControl: "public, 
   const id = c.req.param("id");
   if (!id || !/^[A-Za-z0-9]{22}$/.test(id)) throw new AppError("bad_link", 400);
 
-  const playlist = await getPlaylist(c.env, id);
-  // These problems pass, so don't keep serving the shortened playlist.
-  const reason = playlist.cut?.reason;
-  if (reason === "api_failed" || reason === "interrupted") c.header("Cache-Control", "no-store");
-  return c.json(playlist);
+  return c.json(await getPlaylist(id));
 });
 
 app.get(

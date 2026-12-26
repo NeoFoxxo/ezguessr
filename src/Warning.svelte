@@ -13,8 +13,8 @@
 
   let { playlist, loading, status, error, start, retry, leave }: Props = $props();
 
-  // These may fix themselves, so it's worth trying again.
-  let temporary = $derived(playlist.cut?.reason === "api_failed" || playlist.cut?.reason === "interrupted");
+  // This may fix itself, so it's worth trying again.
+  let temporary = $derived(playlist.cut?.reason === "interrupted");
 
   const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
@@ -26,12 +26,8 @@
       : `the first ${cut?.loaded} songs, and any after that won't come up`;
     if (cut?.reason === "embed")
       list.push(`Spotify only shared ${amount}.`);
-    if (cut?.reason === "api_failed")
-      list.push(`Spotify's playlist service had a problem, so it only shared ${amount}.`);
     if (cut?.reason === "interrupted")
-      list.push(`${playlist.service === "tidal" ? "TIDAL" : "Spotify"} stopped responding partway through, so only ${cut.loaded} of ${cut.total} songs loaded.`);
-    if (cut?.reason === "too_long")
-      list.push(`This playlist is very long, so only the first ${cut.loaded} of ${cut.total} songs are included.`);
+      list.push(`TIDAL stopped responding partway through, so only ${cut.loaded} of ${cut.total} songs loaded.`);
     if (skipped)
       list.push(
         `${skipped} ${plural(skipped, "entry", "entries")} can't be played and ${plural(skipped, "was", "were")} left out, such as podcasts, videos, local files or removed songs.`,

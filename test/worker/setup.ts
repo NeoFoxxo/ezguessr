@@ -19,9 +19,6 @@ beforeEach(() => {
   );
   network.use(
     http.post("https://auth.tidal.com/v1/oauth2/token", () => HttpResponse.json({ access_token: "tidal", expires_in: 3600 })),
-    http.post("https://accounts.spotify.com/api/token", () =>
-      HttpResponse.json({ access_token: "spotify", expires_in: 3600 }),
-    ),
   );
 });
 
