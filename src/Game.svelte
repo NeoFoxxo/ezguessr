@@ -53,6 +53,8 @@
   let problem = $state.raw<Problem | null>(null);
   let showStats = $state(false);
   let guessBox = $state.raw<GuessBox>();
+  let list = $state.raw<HTMLOListElement>();
+  let listHeight = $state(0);
 
   let statsClips = $derived(shortClip || stats.guesses[SHORT_CLIP] ? [SHORT_CLIP, ...CLIPS] : CLIPS);
 
@@ -143,6 +145,15 @@
     if (outcome) stats.recordRound(right);
   }
 
+  // Keeps the current guess, or the last one made, in view when there isn't room for them all. Only the list scrolls, never the page.
+  $effect(() => {
+    const row = list?.children[outcome ? guesses.length - 1 : guesses.length];
+    if (!list || !listHeight || !(row instanceof HTMLElement)) return;
+    const bottom = row.offsetTop + row.offsetHeight;
+    if (row.offsetTop < list.scrollTop) list.scrollTop = row.offsetTop;
+    else if (bottom > list.scrollTop + listHeight) list.scrollTop = bottom - listHeight;
+  });
+
   const NOTES: Record<Guess["kind"], string> = { right: "Correct", close: "Right artist", wrong: "Wrong", skipped: "" };
 
   nextSong();
@@ -161,58 +172,75 @@
   <StatsDialog name={playlist.name} {stats} clips={statsClips} close={() => (showStats = false)} />
 {/if}
 
-<header>
-  <h1>{playlist.name}</h1>
-  <button onclick={leave}>Change playlist</button>
-</header>
+<div class="game">
+  <header>
+    <h1>{playlist.name}</h1>
+    <button onclick={leave}>Change playlist</button>
+  </header>
 
-<label>
-  <input type="checkbox" bind:checked={shortClip} onchange={saveShortClip} />
-  Start at {SHORT_CLIP}s{shortClip === clips.includes(SHORT_CLIP) ? "" : " (changes next song)"}
-</label>
+  <label>
+    <input type="checkbox" bind:checked={shortClip} onchange={saveShortClip} />
+    Start at {SHORT_CLIP}s{shortClip === clips.includes(SHORT_CLIP) ? "" : " (changes next song)"}
+  </label>
 
-<ol aria-label="Your guesses">
-  {#each clips.map((seconds, i) => ({ seconds, past: guesses[i] })) as { seconds, past }, i}
-    <li class={[past?.kind, { current: !outcome && i === guesses.length }]}>
-      <span class="time"><i style:background={COLOURS[seconds]}></i>{seconds}s</span>
-      {#if past}
-        <span class="guess">{past.text}</span>
-        <strong>{NOTES[past.kind]}</strong>
+  <div class="guesses" style:--count={clips.length}>
+    <ol aria-label="Your guesses" bind:this={list} bind:clientHeight={listHeight}>
+      {#each clips.map((seconds, i) => ({ seconds, past: guesses[i] })) as { seconds, past }, i}
+        <li class={[past?.kind, { current: !outcome && i === guesses.length }]}>
+          <span class="time"><i style:background={COLOURS[seconds]}></i>{seconds}s</span>
+          {#if past}
+            <span class="guess">{past.text}</span>
+            <strong>{NOTES[past.kind]}</strong>
+          {/if}
+        </li>
+      {/each}
+    </ol>
+  </div>
+
+  <div class="round">
+    {#if problem}
+      <p role="alert">{problem.message}</p>
+      {#if problem.button}
+        <button class="main" onclick={nextSong}>{problem.button}</button>
+      {:else}
+        <button class="main" onclick={leave}>Change playlist</button>
       {/if}
-    </li>
-  {/each}
-</ol>
+    {:else}
+      {#if outcome && song}
+        <div class="answer" role="status">
+          <h2>{outcome === "won" ? "You got it" : "Out of guesses"}</h2>
+          <p>{song.title} by {song.artists.join(", ")}{#if song.year}{" "}<span>· {song.year}</span>{/if}</p>
+        </div>
+      {/if}
 
-{#if problem}
-  <p role="alert">{problem.message}</p>
-  {#if problem.button}
-    <button class="main" onclick={nextSong}>{problem.button}</button>
-  {:else}
-    <button class="main" onclick={leave}>Change playlist</button>
-  {/if}
-{:else}
-  {#if outcome && song}
-    <div class="answer" role="status">
-      <h2>{outcome === "won" ? "You got it" : "Out of guesses"}</h2>
-      <p>{song.title} by {song.artists.join(", ")}{#if song.year}{" "}<span>· {song.year}</span>{/if}</p>
-    </div>
-  {/if}
+      {#key song}
+        <Player id={song?.id} {clips} step={guesses.length} finished={!!outcome} {skipGuess} skipSong={nextSong} />
+      {/key}
 
-  {#key song}
-    <Player id={song?.id} {clips} step={guesses.length} finished={!!outcome} {skipGuess} skipSong={nextSong} />
-  {/key}
-
-  {#if outcome}
-    <!-- svelte-ignore a11y_autofocus -->
-    <button class="main" onclick={nextSong} autofocus>Next song</button>
-  {:else}
-    {#key song}
-      <GuessBox bind:this={guessBox} songs={playlist.songs} disabled={!song} {guess} />
-    {/key}
-  {/if}
-{/if}
+      {#if outcome}
+        <!-- svelte-ignore a11y_autofocus -->
+        <button class="main" onclick={nextSong} autofocus>Next song</button>
+      {:else}
+        {#key song}
+          <GuessBox bind:this={guessBox} songs={playlist.songs} disabled={!song} {guess} />
+        {/key}
+      {/if}
+    {/if}
+  </div>
+</div>
 
 <style>
+  /* No taller than the window, so everything but the title bar fits once that's scrolled past. Only the guesses shrink. */
+  .game {
+    display: flex;
+    flex-direction: column;
+    max-height: 100dvh;
+    margin-bottom: -3rem; /* Cancels the page's padding, so scrolling to the end puts the playlist's name at the top */
+    padding: 0.5rem 0;
+  }
+  .game > * {
+    flex: none;
+  }
   /* The shadow carries the bar's colour to both edges of the window without making the page scroll sideways. */
   nav {
     display: flex;
@@ -220,7 +248,7 @@
     align-items: center;
     justify-content: space-between;
     column-gap: 1rem;
-    margin: -1.5rem 0 1.5rem;
+    margin: -1.5rem 0 1rem;
     background: var(--field);
     box-shadow: 0 0 0 100vmax var(--field);
     clip-path: inset(0 -100vmax);
@@ -271,7 +299,8 @@
     font-size: 1.5rem;
   }
   label {
-    display: inline-flex;
+    display: flex;
+    align-self: start;
     align-items: center;
     gap: 0.6rem;
     margin-top: 1rem;
@@ -286,20 +315,47 @@
     accent-color: var(--text);
     cursor: pointer;
   }
-  ol {
+  /* Room for every guess if the window has it, and at least one if not. */
+  .game > .guesses {
+    --row: 3rem;
+    --gap: 0.4rem;
+    flex: 0 1 calc(var(--count) * (var(--row) + var(--gap)) - var(--gap));
+    min-height: var(--row);
     margin: 1.5rem 0;
+    container-type: size;
+  }
+  /* Rounded down to whole guesses, so none are cut off. */
+  ol {
+    position: relative;
+    max-height: calc(round(down, 100cqh + var(--gap) + 1px, var(--row) + var(--gap)) - var(--gap));
+    margin: 0;
     padding: 0;
+    overflow-y: auto;
+    scroll-snap-type: y mandatory;
     list-style: none;
+  }
+  /* Styled so that macOS shows it all the time, not just while scrolling. The clear border is a gap beside the guesses. */
+  ol::-webkit-scrollbar {
+    width: 1rem;
+  }
+  ol::-webkit-scrollbar-thumb {
+    border-left: 0.5rem solid transparent;
+    border-radius: 0 4px 4px 0;
+    background: var(--line) padding-box;
   }
   li {
     display: flex;
     align-items: center;
     gap: 1rem;
-    height: 3rem;
+    height: var(--row);
     padding: 0 0.9rem;
-    margin-bottom: 0.4rem;
+    margin-bottom: var(--gap);
     border: 1px solid var(--field);
     border-radius: 6px;
+    scroll-snap-align: start;
+  }
+  li:last-child {
+    margin-bottom: 0;
   }
   li.current {
     border-color: var(--soft);

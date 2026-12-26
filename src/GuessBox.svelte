@@ -142,7 +142,8 @@
     border-radius: 6px;
     background: var(--field);
     list-style: none;
-    overflow: hidden;
+    max-height: calc(100dvh - 9.5rem); /* Stops the best matches going off the top of a short window */
+    overflow: hidden auto;
   }
   li {
     padding: 0.7rem 1rem;
