@@ -4,7 +4,7 @@ import { Hono } from "hono/tiny";
 import type { ErrorReply, TrackMatch } from "../src/types.ts";
 import { AppError } from "./request.ts";
 import { getPlaylist } from "./spotify.ts";
-import { findTrack, getPlaylistPart } from "./tidal.ts";
+import { findTrack, getPlaylistPart, getPreview } from "./tidal.ts";
 
 interface AppEnv {
   Bindings: Env;
@@ -64,6 +64,14 @@ app.get(
     return id ? c.json({ id } satisfies TrackMatch) : c.json({ error: "not_on_tidal" } satisfies ErrorReply, 404);
   },
 );
+
+// Not cached, as the addresses in it expire.
+app.get("/preview/:id", async (c) => {
+  const id = c.req.param("id");
+  if (!/^\d{1,15}$/.test(id)) throw new AppError("bad_song", 400);
+  c.header("Cache-Control", "no-store");
+  return c.json(await getPreview(c.env, id));
+});
 
 app.notFound((c) => c.json({ error: "unknown" } satisfies ErrorReply, 404));
 app.onError((error, c) => {

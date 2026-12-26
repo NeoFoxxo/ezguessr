@@ -1,5 +1,5 @@
 import { plain, plainTitle } from "../src/text.ts";
-import type { PlaylistPart, Song } from "../src/types.ts";
+import type { PlaylistPart, Preview, Song } from "../src/types.ts";
 import { AppError, createClient } from "./request.ts";
 
 const PAGES_PER_PART = 5; // TIDAL sends 20 songs a page, whatever size is asked for
@@ -40,6 +40,10 @@ interface ItemsReply {
   data?: { type: string; id: string }[];
   included?: (Artist | Track)[];
   links?: { meta?: { nextCursor?: string } };
+}
+
+interface ManifestReply {
+  data?: { attributes?: { uri?: string } };
 }
 
 const callApi = createClient("tidal", "https://auth.tidal.com/v1/oauth2/token");
@@ -117,6 +121,40 @@ export async function findTrack(
   const bestIsrc = best.attributes?.isrc;
   if (isHiRes(best) && bestIsrc && bestIsrc !== isrc) best = (await findRecording(env, country, bestIsrc)) ?? best;
   return best.id;
+}
+
+// Decodes the first base64 data address in some text.
+function readData(text = ""): string {
+  const data = text.match(/data:[^,\s]*;base64,([\w+/=]+)/)?.[1];
+  return data ? atob(data) : "";
+}
+
+// Finds the audio of a song's preview, which is what TIDAL's own embedded player plays.
+export async function getPreview(env: Env, id: string): Promise<Preview> {
+  let reply: ManifestReply | undefined;
+  try {
+    reply = await find<ManifestReply>(env, `trackManifests/${id}`, {
+      adaptive: "false",
+      formats: "AACLC", // Every browser can play it
+      manifestType: "HLS",
+      uriScheme: "DATA",
+      usage: "PLAYBACK",
+    });
+  } catch (error) {
+    // A few releases, such as ones only in Dolby Atmos, can't be played by apps. The keys are fine.
+    if (!(error instanceof AppError && error.message.includes("CLIENT_NOT_ENTITLED"))) throw error;
+  }
+  if (!reply) throw new AppError("not_on_tidal", 404);
+
+  // The address holds a playlist of qualities, which holds the playlist of audio parts.
+  const playlist = readData(readData(reply.data?.attributes?.uri));
+  const header = playlist.match(/#EXT-X-MAP:URI="([^"]+)"/)?.[1];
+  const parts = [...playlist.matchAll(/#EXTINF:([\d.]+).*\n(https:.+)/g)].map(([, seconds, url = ""]) => ({
+    url,
+    seconds: Number(seconds),
+  }));
+  if (!header || !parts.length) throw new AppError("tidal_changed", 502, "no audio in the preview");
+  return { header, parts };
 }
 
 // Lists the songs on one page of a playlist. Songs that can't be streamed are kept, as findTrack may know another release.

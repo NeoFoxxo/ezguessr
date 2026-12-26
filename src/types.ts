@@ -33,6 +33,12 @@ export interface TrackMatch {
   id: string;
 }
 
+// Where to download a song's 30 second preview. The addresses stop working after an hour.
+export interface Preview {
+  header: string; // Goes before the parts to make a playable file
+  parts: { url: string; seconds: number }[]; // In order
+}
+
 export type WorkerErrorCode =
   | `${Service}_${"busy" | "down" | "changed" | "setup"}`
   | "bad_link"

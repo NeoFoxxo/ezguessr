@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
+  import { loadSong, Playback, unlockAudio } from "./audio.ts";
 
   interface Props {
     id: string | undefined; // Undefined while a song is being picked
@@ -10,144 +11,133 @@
     skipSong: () => void;
   }
 
-  type Phase = "loading" | "idle" | "priming" | "buffering" | "ready" | "resuming" | "playing"; // In order
-  type Timer = ReturnType<typeof setTimeout>;
-
   let { id, clips, step, finished, skipGuess, skipSong }: Props = $props();
 
-  // TIDAL's player only understands "play" and "pause", and only reports when it starts playing.
-  // That report comes before the sound has downloaded, so each song is started and paused straight away
-  // to load it silently. Pressing Play then resumes it at once, which keeps short clips accurate.
-  const TIDAL = "https://embed.tidal.com";
-  const SETTLE = 250; // It ignores requests until shortly after its page loads
-  const RETRY = 7000; // Requests are a toggle, so repeating one too soon would cancel a slow start
-  const BUFFER = 800; // Time to download the start of a new song
-  const REBUFFER = 150; // The same, once the browser has it cached
-  const START_LAG = 240; // Silence between the report and the sound
-  const GIVE_UP = 20000;
-
-  let frame = $state.raw<HTMLIFrameElement>();
-  let loads = $state(0); // Goes up to replace the frame, which is the only way to rewind it
-  let phase = $state<Phase>("loading");
   let wanted = $state(false); // Whether the player has pressed Play
   let failed = $state(false);
-  let cached = false;
-  let startedAt = 0;
-  let phaseTimer: Timer | undefined;
-  let giveUpTimer: Timer | undefined;
+  let playback = $state.raw<Playback>();
+  let position = $state(0); // Seconds into the song
+  let dragged = $state<number | null>(null); // Where the seek bar is being dragged to
+  let song: Promise<AudioBuffer> | undefined;
+  let frame = 0;
+  const closed = new AbortController();
 
   let total = $derived(Math.max(...clips));
   let clip = $derived(clips[step] ?? total);
+  let shown = $derived(Math.min(dragged ?? position, clip));
 
-  function send(commandName: "play" | "pause") {
-    frame?.contentWindow?.postMessage({ commandName }, TIDAL);
+  function load(songId: string): Promise<AudioBuffer> {
+    if (song) return song;
+    const loading = loadSong(songId, total, closed.signal);
+    song = loading;
+    loading.catch(() => (song = undefined)); // Pressing Play tries again
+    return loading;
   }
 
-  function enter(next: Phase, delay?: number, then?: () => void) {
-    clearTimeout(phaseTimer);
-    phase = next;
-    if (then) phaseTimer = setTimeout(then, delay);
-  }
-
-  function loaded() {
-    enter("loading", SETTLE, () => {
-      enter("idle");
-      // Browsers block sound until the page has been clicked, so after a refresh this waits for Play.
-      if (wanted || (!finished && navigator.userActivation?.hasBeenActive)) prime();
-    });
-  }
-
-  function prime() {
-    send("play");
-    enter("priming", RETRY, prime);
-  }
-
-  function resume() {
-    send("play");
-    enter("resuming");
-  }
-
-  function onmessage(event: MessageEvent<unknown>) {
-    if (event.source !== frame?.contentWindow || event.origin !== TIDAL) return;
-    if (!String(event.data).includes("activatePlayerId")) return;
-
-    if (phase === "priming") {
-      send("pause");
-      enter("buffering", cached ? REBUFFER : BUFFER, () => {
-        cached = true;
-        if (wanted) resume();
-        else enter("ready");
-      });
-    } else if (phase === "resuming") {
-      clearTimeout(giveUpTimer);
-      startedAt = performance.now();
-      enter("playing", clip * 1000 + START_LAG, stop);
+  async function play() {
+    if (!id) return;
+    failed = false;
+    wanted = true;
+    try {
+      const [context, buffer] = await Promise.all([unlockAudio(), load(id)]);
+      if (wanted) start(context, buffer);
+    } catch (error) {
+      if (closed.signal.aborted) return;
+      console.error(error);
+      failed = wanted;
+      wanted = false;
     }
   }
 
-  function play() {
-    failed = false;
-    wanted = true;
-    giveUpTimer = setTimeout(() => {
-      wanted = false;
-      failed = true;
-      rewind();
-    }, GIVE_UP);
-    if (phase === "ready") resume();
-    else if (phase === "idle") prime();
+  function start(context: AudioContext, buffer: AudioBuffer) {
+    playback?.cancel();
+    playback = new Playback(context, buffer, position, clip, () => {
+      pause();
+      position = 0;
+    });
+    cancelAnimationFrame(frame);
+    follow();
   }
 
-  function stop() {
-    clearTimeout(giveUpTimer);
+  function follow() {
+    if (!playback) return;
+    position = Math.min(playback.position, clip);
+    frame = requestAnimationFrame(follow);
+  }
+
+  function pause() {
     wanted = false;
-    if (phase === "playing" || phase === "resuming") rewind();
+    if (!playback) return;
+    cancelAnimationFrame(frame);
+    position = Math.min(playback.position, clip);
+    playback.cancel();
+    playback = undefined;
   }
 
-  function rewind() {
-    send("pause");
-    enter("loading");
-    loads++;
+  // Moves to where the bar was let go. A playing song carries on from there, and a paused one stays paused.
+  function seek() {
+    if (dragged === null) return;
+    const playing = !!playback;
+    playback?.cancel();
+    playback = undefined;
+    position = Math.min(dragged, clip);
+    dragged = null;
+    if (playing) play();
   }
+
+  // Each song gets its own Player, so the ID never changes. Loading now means Play starts at once.
+  // svelte-ignore state_referenced_locally
+  if (id) load(id);
 
   // Skipping or guessing wrong mid-clip lets the song carry on to the end of the longer clip.
   $effect.pre(() => {
-    const length = clip * 1000 + START_LAG;
+    const end = clip;
     const over = finished;
     untrack(() => {
-      if (over) stop();
-      else if (phase === "playing") enter("playing", length - (performance.now() - startedAt), stop);
+      if (over) pause();
+      else playback?.endAt(end);
     });
   });
   onDestroy(() => {
-    clearTimeout(phaseTimer);
-    clearTimeout(giveUpTimer);
+    closed.abort();
+    pause();
   });
 </script>
 
-<svelte:window {onmessage} />
+<!-- Letting go outside the bar still counts -->
+<svelte:window onpointerup={seek} />
 
-<!-- Invisible rather than display: none while guessing, so browsers keep it running -->
-<div class={["frame", { finished }]} inert={!finished}>
-  {#if id}
-    {#key loads}
-      <iframe bind:this={frame} onload={loaded} src="{TIDAL}/tracks/{id}" title="TIDAL player" allow="autoplay; encrypted-media"></iframe>
-    {/key}
-  {/if}
-</div>
-
-{#if !finished}
-  <div class="bar" style:--clip="{clip}s" aria-hidden="true">
-    <div class="unlocked" style:width="{(clip / total) * 100}%">
-      <div class={["played", { playing: phase === "playing" }]}></div>
+{#if finished}
+  <iframe src="https://embed.tidal.com/tracks/{id}" title="TIDAL player" allow="autoplay; encrypted-media"></iframe>
+{:else}
+  <div class="seek">
+    <div class="bar">
+      <div class="unlocked" style:width="{(clip / total) * 100}%">
+        <div class="played" style:transform="scaleX({shown / clip})"></div>
+      </div>
+      {#each clips.slice(0, -1) as mark}
+        <i style:left="{(mark / total) * 100}%"></i>
+      {/each}
     </div>
-    {#each clips.slice(0, -1) as mark}
-      <i style:left="{(mark / total) * 100}%"></i>
-    {/each}
+    <!-- Invisible, and only as long as the unlocked part, so the rest can't be reached -->
+    <input
+      type="range"
+      aria-label="Position in the song"
+      aria-valuetext="{shown.toFixed(1)} of {clip} seconds"
+      style:width="{(clip / total) * 100}%"
+      min="0"
+      max={clip}
+      step="any"
+      value={shown}
+      disabled={!id}
+      oninput={(event) => (dragged = event.currentTarget.valueAsNumber)}
+      onchange={seek}
+    />
   </div>
 
   <div class="split">
-    <button class="main" disabled={!id} onclick={wanted ? stop : play}>
-      {!id || (wanted && phase !== "playing") ? "Loading" : wanted ? "Stop" : "Play"}
+    <button class="main" disabled={!id} onclick={wanted ? pause : play}>
+      {!id || (wanted && !playback) ? "Loading" : wanted ? "Pause" : "Play"}
     </button>
     <button disabled={!id} onclick={skipGuess}>Skip</button>
   </div>
@@ -159,34 +149,52 @@
 {/if}
 
 <style>
-  .frame {
-    position: fixed;
-    top: 0;
-    left: 0;
-    width: 320px;
-    opacity: 0;
-    pointer-events: none;
-  }
-  .frame.finished {
-    position: static;
-    width: auto;
-    margin-bottom: 1rem;
-    opacity: 1;
-    pointer-events: auto;
-  }
   iframe {
     display: block;
     width: 100%;
     height: 120px;
+    margin-bottom: 1rem;
     border: 0;
+  }
+  .seek {
+    position: relative;
+    margin-bottom: 1rem;
   }
   .bar {
     position: relative;
     height: 1rem;
-    margin-bottom: 1rem;
     overflow: hidden;
     border-radius: 4px;
     background: var(--field);
+  }
+  .seek:has(:focus-visible) .bar {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+  /* Taller than the bar, so it's easier to touch */
+  input {
+    position: absolute;
+    top: -0.5rem;
+    left: 0;
+    height: 2rem;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    appearance: none;
+    cursor: pointer;
+    touch-action: none;
+  }
+  /* The narrowest handle, so the song goes exactly where the bar is pressed */
+  input::-webkit-slider-thumb {
+    width: 1px;
+    height: 2rem;
+    appearance: none;
+  }
+  input::-moz-range-thumb {
+    width: 1px;
+    height: 2rem;
+    border: 0;
   }
   .unlocked {
     height: 100%;
@@ -195,16 +203,7 @@
   .played {
     height: 100%;
     background: var(--text);
-    transform: scaleX(0);
     transform-origin: left;
-  }
-  .playing {
-    animation: play var(--clip) linear forwards;
-  }
-  @keyframes play {
-    to {
-      transform: scaleX(1);
-    }
   }
   i {
     position: absolute;
