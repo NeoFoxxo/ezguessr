@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from "svelte";
   import { loadSong, Playback, unlockAudio } from "./audio.ts";
+  import { COLOURS } from "./colours.ts";
 
   interface Props {
     id: string | undefined; // Undefined while a song is being picked
@@ -25,6 +26,15 @@
   let total = $derived(Math.max(...clips));
   let clip = $derived(clips[step] ?? total);
   let shown = $derived(Math.min(dragged ?? position, clip));
+
+  // Each clip's colour covers the seconds it adds to the one before
+  let blocks = $derived(
+    clips.map((end, i) => `${COLOURS[end]} ${percent(clips[i - 1] ?? 0)}% ${percent(end)}%`).join(", "),
+  );
+
+  function percent(seconds: number): number {
+    return (seconds / total) * 100;
+  }
 
   function load(songId: string): Promise<AudioBuffer> {
     if (song) return song;
@@ -111,12 +121,11 @@
   <iframe src="https://embed.tidal.com/tracks/{id}" title="TIDAL player" allow="autoplay; encrypted-media"></iframe>
 {:else}
   <div class="seek">
-    <div class="bar">
-      <div class="unlocked" style:width="{(clip / total) * 100}%">
-        <div class="played" style:transform="scaleX({shown / clip})"></div>
-      </div>
+    <div class="bar" style:--blocks="linear-gradient(to right, {blocks})">
+      <div class="unlocked" style:clip-path="inset(0 {100 - percent(clip)}% 0 0)"></div>
+      <div class="played" style:clip-path="inset(0 {100 - percent(shown)}% 0 0)"></div>
       {#each clips.slice(0, -1) as mark}
-        <i style:left="{(mark / total) * 100}%"></i>
+        <i style:left="{percent(mark)}%"></i>
       {/each}
     </div>
     <!-- Invisible, and only as long as the unlocked part, so the rest can't be reached -->
@@ -124,7 +133,7 @@
       type="range"
       aria-label="Position in the song"
       aria-valuetext="{shown.toFixed(1)} of {clip} seconds"
-      style:width="{(clip / total) * 100}%"
+      style:width="{percent(clip)}%"
       min="0"
       max={clip}
       step="any"
@@ -196,14 +205,14 @@
     height: 2rem;
     border: 0;
   }
-  .unlocked {
-    height: 100%;
-    background: var(--line);
+  .bar div {
+    position: absolute;
+    inset: 0;
+    background: var(--blocks);
   }
-  .played {
-    height: 100%;
-    background: var(--text);
-    transform-origin: left;
+  /* Muted until it's played. Locked blocks stay grey. */
+  .unlocked {
+    opacity: 0.45;
   }
   i {
     position: absolute;

@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { COLOURS } from "./colours.ts";
+
   interface Props {
     points: { seconds: number; count: number }[];
   }
 
   let { points }: Props = $props();
+  const id = $props.id();
 
   const HEIGHT = 220;
   const TOP = 12;
@@ -48,6 +51,12 @@
       onpointerdown={point}
       onpointerleave={() => (active = null)}
     >
+      <!-- Measured in pixels, as a flat line has no height for the gradient to scale to -->
+      <linearGradient id="{id}-line" gradientUnits="userSpaceOnUse" x1={x(0)} x2={x(points.length - 1)} y1="0" y2="0">
+        {#each points as { seconds }, i (seconds)}
+          <stop offset={i / Math.max(1, points.length - 1)} stop-color={COLOURS[seconds]} />
+        {/each}
+      </linearGradient>
       {#each ticks as tick (tick)}
         <line class="grid" x1={left} x2={width} y1={y(tick)} y2={y(tick)} />
         <text x={left - 8} y={y(tick)} dy="0.35em" text-anchor="end">{tick}</text>
@@ -55,9 +64,9 @@
       {#if active !== null}
         <line class="crosshair" x1={x(active)} x2={x(active)} y1={TOP} y2={BOTTOM} />
       {/if}
-      <polyline points={points.map(({ count }, i) => `${x(i)},${y(count)}`).join(" ")} />
+      <polyline stroke="url(#{id}-line)" points={points.map(({ count }, i) => `${x(i)},${y(count)}`).join(" ")} />
       {#each points as { seconds, count }, i (seconds)}
-        <circle cx={x(i)} cy={y(count)} r={i === active ? 6 : 4} />
+        <circle cx={x(i)} cy={y(count)} r={i === active ? 7 : 5} fill={COLOURS[seconds]} />
         <text x={x(i)} y={HEIGHT - 6} text-anchor="middle">{seconds}s</text>
       {/each}
     </svg>
@@ -96,13 +105,11 @@
   }
   polyline {
     fill: none;
-    stroke: var(--text);
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
   circle {
-    fill: var(--text);
     stroke: var(--page);
     stroke-width: 2;
   }

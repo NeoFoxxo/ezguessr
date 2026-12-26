@@ -1,5 +1,6 @@
 <script lang="ts">
   import { ApiError, getJson } from "./api.ts";
+  import { COLOURS } from "./colours.ts";
   import { errorMessage, PickError } from "./errors.ts";
   import GuessBox from "./GuessBox.svelte";
   import { recordPlayed, withoutPlayed } from "./played.ts";
@@ -171,10 +172,11 @@
 </label>
 
 <ol aria-label="Your guesses">
-  {#each clips.map((_, i) => guesses[i]) as past, i}
+  {#each clips.map((seconds, i) => ({ seconds, past: guesses[i] })) as { seconds, past }, i}
     <li class={[past?.kind, { current: !outcome && i === guesses.length }]}>
+      <span class="time"><i style:background={COLOURS[seconds]}></i>{seconds}s</span>
       {#if past}
-        <span>{past.text}</span>
+        <span class="guess">{past.text}</span>
         <strong>{NOTES[past.kind]}</strong>
       {/if}
     </li>
@@ -292,7 +294,6 @@
   li {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 1rem;
     height: 3rem;
     padding: 0 0.9rem;
@@ -303,7 +304,23 @@
   li.current {
     border-color: var(--soft);
   }
-  li span {
+  .time {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.6rem;
+    width: 3.5rem; /* Fits the longest, so the guesses line up */
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--soft);
+  }
+  .time i {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 3px;
+  }
+  .guess {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
