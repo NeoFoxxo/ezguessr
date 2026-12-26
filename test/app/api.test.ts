@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getJson, getTidalPlaylist } from "../../src/api.ts";
+import { findTrack, getJson, getTidalPlaylist } from "../../src/api.ts";
 
 const fetchMock = vi.fn<(path: string) => Promise<Response>>();
 
@@ -37,6 +37,16 @@ describe("getJson", () => {
     fetchMock.mockRejectedValue(Object.assign(new Error(), { name: "TimeoutError" }));
     await expect(getJson("/")).rejects.toMatchObject({ code: "timeout" });
   });
+});
+
+it("asks for a song by its details", async () => {
+  fetchMock.mockImplementation(async () => Response.json({ id: "1" }));
+  await findTrack({ title: "A & B", artists: ["One", "Two"], seconds: 180, isrc: "AUABC1234567" });
+  await findTrack({ title: "Song", artists: ["One"], seconds: 180 });
+  expect(fetchMock.mock.calls.map(([path]) => path)).toEqual([
+    "/api/track?title=A+%26+B&seconds=180&artist=One&artist=Two&isrc=AUABC1234567",
+    "/api/track?title=Song&seconds=180&artist=One",
+  ]);
 });
 
 describe("getTidalPlaylist", () => {

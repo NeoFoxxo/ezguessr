@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { ApiError, getJson } from "./api.ts";
+  import { findTrack } from "./api.ts";
   import { COLOURS } from "./colours.ts";
   import { errorMessage, PickError } from "./errors.ts";
   import GuessBox from "./GuessBox.svelte";
-  import { recordPlayed, withoutPlayed } from "./played.ts";
+  import { judgeGuess, type Verdict } from "./match.ts";
+  import { type PickedSong, SongPicker } from "./picker.ts";
+  import { recordPlayed } from "./played.ts";
   import Player from "./Player.svelte";
   import StatsDialog from "./StatsDialog.svelte";
   import { local, read, Stats, write } from "./stats.svelte.ts";
-  import { plain, plainTitle } from "./text.ts";
-  import type { Playlist, Song, TrackMatch } from "./types.ts";
+  import type { Playlist, Song } from "./types.ts";
 
   interface Props {
     playlist: Playlist;
@@ -16,13 +17,9 @@
     leave: () => void;
   }
 
-  interface PickedSong extends Song, TrackMatch {
-    source: Song; // The playlist's own copy
-  }
-
   interface Guess {
     text: string;
-    kind: "right" | "close" | "wrong" | "skipped";
+    kind: Verdict;
   }
 
   interface Problem {
@@ -35,14 +32,12 @@
   const CLIPS = [1, 2, 4, 7, 11, 16]; // Seconds unlocked at each guess, same as Heardle
   const SHORT_CLIP = 0.1; // Optional extra guess before the others
   const SHORT_CLIP_KEY = "ezguesser:short-clip";
-  const MOST_MISSES = 10; // Songs in a row TIDAL can be missing before asking whether to go on
 
   // The playlist never changes while this component exists.
   // svelte-ignore state_referenced_locally
-  let songs = playlist.songs;
+  const picker = new SongPicker(playlist.songs, findTrack);
   // svelte-ignore state_referenced_locally
   const stats = new Stats(playlistId);
-  let unplayed: Song[] = [];
   let upcoming: Promise<PickedSong> | undefined;
 
   let shortClip = $state(read(local, SHORT_CLIP_KEY) === true);
@@ -67,38 +62,8 @@
     if (!guesses.length) clips = getClips();
   }
 
-  // Picks a random song TIDAL has. Every song comes up once before any repeats, and songs played in the last hour,
-  // even in another playlist, only come up when there's nothing else left.
-  async function pickSong(): Promise<PickedSong> {
-    let misses = 0;
-    while (songs.length) {
-      if (misses++ === MOST_MISSES)
-        throw new PickError("A lot of these songs aren't on TIDAL. There may still be some that are.", "Continue anyway");
-      if (!unplayed.length) unplayed = songs.filter((other) => other !== song?.source || songs.length === 1);
-      const choices = [unplayed, songs].map(withoutPlayed).find((list) => list.length) ?? unplayed;
-      const source = choices[Math.floor(Math.random() * choices.length)];
-      if (!source) break;
-      unplayed = unplayed.filter((other) => other !== source);
-
-      const params = new URLSearchParams({ title: source.title, seconds: String(source.seconds) });
-      for (const artist of source.artists) params.append("artist", artist);
-      if (source.isrc) params.set("isrc", source.isrc);
-      try {
-        return { source, ...source, ...(await getJson<TrackMatch>(`/api/track?${params}`)) };
-      } catch (error) {
-        const unplayable = error instanceof ApiError && (error.code === "not_on_tidal" || error.code === "bad_song");
-        if (!unplayable) {
-          unplayed.push(source);
-          throw error;
-        }
-        songs = songs.filter((other) => other !== source);
-      }
-    }
-    throw new PickError("TIDAL doesn't have any songs from this playlist.", "");
-  }
-
   async function nextSong() {
-    const pick = upcoming ?? pickSong();
+    const pick = upcoming ?? picker.pick(song?.source);
     upcoming = undefined;
     problem = null;
     outcome = "";
@@ -113,7 +78,7 @@
     }
     recordPlayed(song.source); // Before the next pick, so that can't be the same song
     // Look up the following song now, so it's ready straight away. If that fails, it's looked up again later.
-    const following = pickSong();
+    const following = picker.pick(song.source);
     upcoming = following;
     following.catch(() => {
       if (upcoming === following) upcoming = undefined;
@@ -128,16 +93,15 @@
   // Null is a skip.
   function guess(picked: Song | null) {
     if (!song) return;
-    const artists = song.artists.map(plain);
-    const sameArtist = !!picked?.artists.some((artist) => artists.includes(plain(artist)));
-    const right = !!picked && sameArtist && plainTitle(picked.title) === plainTitle(song.title);
+    const kind = judgeGuess(picked, song);
+    const right = kind === "right";
     const seconds = clips[guesses.length];
     if (right && seconds) stats.recordCorrectGuess(seconds);
     guesses = [
       ...guesses,
       {
         text: picked ? `${picked.title} by ${picked.artists.join(", ")}` : "Skipped",
-        kind: right ? "right" : sameArtist ? "close" : picked ? "wrong" : "skipped",
+        kind,
       },
     ];
     if (right) outcome = "won";
@@ -154,7 +118,7 @@
     else if (bottom > list.scrollTop + listHeight) list.scrollTop = bottom - listHeight;
   });
 
-  const NOTES: Record<Guess["kind"], string> = { right: "Correct", close: "Right artist", wrong: "Wrong", skipped: "" };
+  const NOTES: Record<Verdict, string> = { right: "Correct", close: "Right artist", wrong: "Wrong", skipped: "" };
 
   nextSong();
 </script>

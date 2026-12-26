@@ -1,4 +1,4 @@
-import type { ErrorReply, Playlist, PlaylistPart, Song, WorkerErrorCode } from "./types.ts";
+import type { ErrorReply, Playlist, PlaylistPart, Song, TrackMatch, WorkerErrorCode } from "./types.ts";
 
 // Raise this when a playlist reply changes shape, so nobody gets an old one from a cache.
 const REPLY_VERSION = 3;
@@ -62,6 +62,14 @@ export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T>
     throw new ApiError(isErrorCode(code) ? code : "unknown");
   }
   return data as T;
+}
+
+// Finds a song on TIDAL.
+export function findTrack({ title, artists, seconds, isrc }: Song): Promise<TrackMatch> {
+  const params = new URLSearchParams({ title, seconds: String(seconds) });
+  for (const artist of artists) params.append("artist", artist);
+  if (isrc) params.set("isrc", isrc);
+  return getJson<TrackMatch>(`/api/track?${params}`);
 }
 
 export function getSpotifyPlaylist(id: string): Promise<Playlist> {
