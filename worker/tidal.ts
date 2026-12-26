@@ -1,6 +1,6 @@
 import { plain, plainTitle } from "../src/text.ts";
-import type { PlaylistPart, Preview, Song, TrackMatch } from "../src/types.ts";
-import { AppError, createClient } from "./request.ts";
+import type { PlaylistMatch, PlaylistPart, Preview, Song, TrackMatch } from "../src/types.ts";
+import { AppError, createClient, type JsonOptions } from "./request.ts";
 
 const PAGES_PER_PART = 5; // TIDAL sends 20 songs a page, whatever size is asked for
 
@@ -39,6 +39,24 @@ interface SearchReply {
   included?: (Artist | Track)[];
 }
 
+interface Artwork {
+  type: "artworks";
+  id: string;
+  attributes?: { files?: { href: string; meta?: { width?: number } }[] };
+}
+
+interface FoundPlaylist {
+  type: "playlists";
+  id: string;
+  attributes?: { name?: string; numberOfTrackItems?: number }; // Not numberOfItems, which counts videos too
+  relationships?: { coverArt?: { data?: { id: string }[] } };
+}
+
+interface PlaylistSearchReply {
+  data?: { relationships?: { playlists?: { data?: { id: string }[] } } }[];
+  included?: (Artwork | FoundPlaylist)[];
+}
+
 interface PlaylistReply {
   data?: { attributes?: { name?: string; numberOfItems?: number } };
 }
@@ -63,16 +81,16 @@ function toSeconds(duration: string | undefined): number {
 
 type Params = Record<string, string> | [string, string][];
 
-function find<T>(env: Env, path: string, params: Params, missingOk = true): Promise<T | undefined> {
+function find<T>(env: Env, path: string, params: Params, options: JsonOptions = { missingOk: true }): Promise<T | undefined> {
   const keys = { id: env.TIDAL_CLIENT_ID, secret: env.TIDAL_CLIENT_SECRET };
   return callApi<T>(keys, `https://openapi.tidal.com/v2/${path}?${new URLSearchParams(params)}`, {
     headers: { Accept: "application/vnd.api+json" },
-    missingOk,
+    ...options,
   });
 }
 
 // The same, for addresses that always exist. A 404 is an error.
-const get = <T>(env: Env, path: string, params: Params) => find<T>(env, path, params, false) as Promise<T>;
+const get = <T>(env: Env, path: string, params: Params, quick = false) => find<T>(env, path, params, { quick }) as Promise<T>;
 
 const canStream = (track: Track) => track.attributes?.availability?.includes("STREAM");
 const isHiRes = (track: Track) => track.attributes?.mediaTags?.includes("HIRES_LOSSLESS");
@@ -174,6 +192,41 @@ export async function getPreview(env: Env, id: string): Promise<Preview> {
   }));
   if (!header || !parts.length) throw new AppError("tidal_changed", 502, "no audio in the preview");
   return { header, parts };
+}
+
+// Finds playlists by name, best match first.
+export async function searchPlaylists(env: Env, country: string, query: string, limit: number): Promise<PlaylistMatch[]> {
+  const { data, included = [] } = await get<PlaylistSearchReply>(
+    env,
+    "searchResults",
+    [
+      ["filter[query]", query],
+      ["countryCode", country],
+      ["include", "playlists"],
+      ["include", "playlists.coverArt"],
+    ],
+    true,
+  );
+  const covers = new Map<string, string>();
+  const playlists = new Map<string, FoundPlaylist>();
+  for (const item of included) {
+    if (item.type === "playlists") playlists.set(item.id, item);
+    else if (item.type === "artworks") {
+      const [smallest] = (item.attributes?.files ?? []).toSorted((a, b) => (a.meta?.width ?? 0) - (b.meta?.width ?? 0));
+      if (smallest) covers.set(item.id, smallest.href);
+    }
+  }
+
+  // Only this list is in order of relevance.
+  const ranked = data?.[0]?.relationships?.playlists?.data;
+  if (!Array.isArray(ranked)) throw new AppError("tidal_changed", 502, "no playlists in the search");
+  const matches = ranked.flatMap(({ id }): PlaylistMatch[] => {
+    const { attributes, relationships } = playlists.get(id) ?? {};
+    if (!attributes?.name || !attributes.numberOfTrackItems) return [];
+    const cover = covers.get(relationships?.coverArt?.data?.[0]?.id ?? "");
+    return [{ id, name: attributes.name, songs: attributes.numberOfTrackItems, cover }];
+  });
+  return matches.slice(0, limit);
 }
 
 // Lists the songs on one page of a playlist. Songs that can't be streamed are kept, as findTrack may know another release.

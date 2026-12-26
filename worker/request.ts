@@ -2,6 +2,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Service, WorkerErrorCode } from "../src/types.ts";
 
 const TIMEOUT = 8000;
+const QUICK_TIMEOUT = 2500;
 // TIDAL asks for 4 seconds after about 10 quick requests, which long playlists always reach.
 const LONGEST_WAIT: Record<Service, number> = { spotify: 2000, tidal: 5000 };
 
@@ -22,9 +23,10 @@ interface RequestOptions {
   headers?: Record<string, string>;
   body?: URLSearchParams;
   missingOk?: boolean;
+  quick?: boolean; // Gives up early and never retries, for replies that are no use late
 }
 
-interface JsonOptions extends RequestOptions {
+export interface JsonOptions extends RequestOptions {
   as?: "json";
 }
 
@@ -53,14 +55,14 @@ export async function request(service: Service, url: string, options: TextOption
 export async function request(
   service: Service,
   url: string,
-  { as = "json", missingOk = false, ...init }: JsonOptions | TextOptions = {},
+  { as = "json", missingOk = false, quick = false, ...init }: JsonOptions | TextOptions = {},
 ): Promise<unknown> {
   for (let attempt = 1; ; attempt++) {
     let response: Response | undefined;
     let problem: unknown;
     let refusal = "";
     try {
-      response = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT) });
+      response = await fetch(url, { ...init, signal: AbortSignal.timeout(quick ? QUICK_TIMEOUT : TIMEOUT) });
       if (response.ok) {
         const text = await response.text();
         if (as === "text") return text;
@@ -86,9 +88,9 @@ export async function request(
 
     if (status === 429) {
       const asked = Number(response?.headers.get("Retry-After")) * 1000;
-      if (attempt === 4 || asked > LONGEST_WAIT[service]) throw new AppError(`${service}_busy`, 503);
+      if (quick || attempt === 4 || asked > LONGEST_WAIT[service]) throw new AppError(`${service}_busy`, 503);
       await wait(Math.max(asked || 0, 500 * attempt + Math.random() * 500));
-    } else if ((status === 0 || status >= 500) && attempt === 1) {
+    } else if ((status === 0 || status >= 500) && attempt === 1 && !quick) {
       await wait(300);
     } else {
       throw new AppError(`${service}_down`, 502, problem ? String(problem) : `HTTP ${status}`);

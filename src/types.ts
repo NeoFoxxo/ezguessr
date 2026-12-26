@@ -29,6 +29,14 @@ export interface PlaylistPart {
   next?: string; // The cursor for the next part, left out at the end
 }
 
+// A TIDAL playlist found by searching for its name.
+export interface PlaylistMatch {
+  id: string;
+  name: string;
+  songs: number;
+  cover?: string; // Address of a small image
+}
+
 export interface TrackMatch {
   id: string;
   year?: number; // When it first came out, if TIDAL says

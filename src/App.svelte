@@ -2,13 +2,16 @@
   import { getSpotifyPlaylist, getTidalPlaylist } from "./api.ts";
   import { errorMessage } from "./errors.ts";
   import Game from "./Game.svelte";
+  import { getLink, getPlaylistId, getService, isLink } from "./links.ts";
+  import PlaylistBox from "./PlaylistBox.svelte";
   import Presets from "./Presets.svelte";
   import type { Playlist } from "./types.ts";
   import Warning from "./Warning.svelte";
 
   const SHOW_LOADED = 500; // How long the success message shows before the game starts
 
-  let link = $state("");
+  let text = $state(""); // A playlist link, or a name to search for
+  let box = $state.raw<PlaylistBox>();
   let error = $state("");
   let loading = $state(false);
   let status = $state(""); // How loading is going
@@ -22,19 +25,8 @@
     return !!cut || skipped > 0 || songs.length === 1;
   }
 
-  // Accepts a playlist link, a spotify:playlist: address or just the ID.
-  function getPlaylistId(text: string): string | undefined {
-    const trimmed = text.trim();
-    const spotify = trimmed.match(/(?:^|playlist[/:])([A-Za-z0-9]{22})(?![A-Za-z0-9])/)?.[1];
-    const tidal = trimmed.match(/(?:^|playlist\/)([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?![\w-])/i)?.[1];
-    return spotify ?? tidal?.toLowerCase();
-  }
-
-  // Only TIDAL's IDs have dashes.
-  const isTidal = (id: string) => id.includes("-");
-
   function explainBadLink(text: string): string {
-    if (!text.trim()) return "Paste a Spotify or TIDAL playlist link first.";
+    if (!text.trim()) return "Search for a TIDAL playlist or paste a link first.";
     if (/spotify\.link|spotify\.app\.link/.test(text))
       return "Short Spotify links don't work here. Open it, then copy the full link from Spotify.";
     const kind = text.match(/spotify.*\b(album|track|artist|episode|show|user)[/:]/)?.[1];
@@ -47,9 +39,10 @@
   async function load(id: string) {
     loading = true;
     error = "";
-    status = `Loading the playlist from ${isTidal(id) ? "TIDAL" : "Spotify"}...`;
+    const isTidal = getService(id) === "tidal";
+    status = `Loading the playlist from ${isTidal ? "TIDAL" : "Spotify"}...`;
     try {
-      const reply = isTidal(id)
+      const reply = isTidal
         ? await getTidalPlaylist(id, (loaded, total) => {
             status = `Loading the playlist from TIDAL... ${loaded} of ${total} songs.`;
           })
@@ -74,14 +67,18 @@
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
-    const id = getPlaylistId(link);
+    const id = getPlaylistId(text);
     if (id) load(id);
-    else error = explainBadLink(link);
+    else if (!text.trim() || isLink(text)) error = explainBadLink(text);
+    else {
+      error = "";
+      box?.search();
+    }
   }
 
   // Progress and errors show under the form, which can be off screen when a card is picked.
   function pick(id: string) {
-    link = `https://tidal.com/playlist/${id}`;
+    text = getLink(id);
     scrollTo({ top: 0 });
     load(id);
   }
@@ -89,7 +86,7 @@
   function leave() {
     playlist = null;
     accepted = false;
-    link = "";
+    text = "";
     history.replaceState(null, "", "/");
   }
 
@@ -97,7 +94,7 @@
   const saved = new URLSearchParams(location.search).get("playlist");
   if (saved) {
     const id = getPlaylistId(saved);
-    link = id ? `https://${isTidal(id) ? "tidal.com" : "open.spotify.com"}/playlist/${id}` : saved;
+    text = id ? getLink(id) : saved;
     if (id) load(id);
     else error = explainBadLink(saved);
   }
@@ -110,11 +107,11 @@
     <Game {playlist} {playlistId} {leave} />
   {:else}
     <h1>ezguesser</h1>
-    <p>Pick a playlist below or paste one from Spotify or TIDAL, hear the start of a random song from it, and guess what it is.</p>
+    <p>Pick a playlist below, search TIDAL or paste a Spotify or TIDAL link, hear the start of a random song from it, and guess what it is.</p>
     <form onsubmit={submit}>
-      <label for="link">Playlist link</label>
+      <label for="playlist">Playlist</label>
       <div>
-        <input id="link" bind:value={link} placeholder="Spotify or TIDAL playlist link" autocomplete="off" spellcheck="false" />
+        <PlaylistBox bind:this={box} bind:text {loading} {pick} />
         <button class="main" disabled={loading}>{loading ? "Loading" : "Start"}</button>
       </div>
       <p role="status">{status}</p>

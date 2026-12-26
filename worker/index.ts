@@ -1,10 +1,12 @@
 import type { Context } from "hono";
 import { cache } from "hono/cache";
 import { Hono } from "hono/tiny";
-import type { ErrorReply, TrackMatch } from "../src/types.ts";
+import type { ErrorReply, PlaylistMatch, TrackMatch } from "../src/types.ts";
 import { AppError } from "./request.ts";
 import { getPlaylist } from "./spotify.ts";
-import { findTrack, getPlaylistPart, getPreview } from "./tidal.ts";
+import { findTrack, getPlaylistPart, getPreview, searchPlaylists } from "./tidal.ts";
+
+const SEARCH_RESULTS = 6;
 
 interface AppEnv {
   Bindings: Env;
@@ -42,6 +44,20 @@ app.get(
     if (!id || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new AppError("bad_link", 400);
     if (cursor && !/^[\w+/=-]{1,1000}$/.test(cursor)) throw new AppError("bad_link", 400);
     return c.json(await getPlaylistPart(c.env, getCountry(c), id, cursor));
+  },
+);
+
+app.get(
+  "/search",
+  cache({
+    cacheName: "playlist-searches",
+    cacheControl: "public, max-age=3600",
+    keyGenerator: (c) => `${getCountry(c)} ${c.req.url}`,
+  }),
+  async (c) => {
+    const query = c.req.query("q")?.trim().slice(0, 100);
+    if (!query) return c.json([] satisfies PlaylistMatch[]);
+    return c.json(await searchPlaylists(c.env, getCountry(c), query, SEARCH_RESULTS));
   },
 );
 

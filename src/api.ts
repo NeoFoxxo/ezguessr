@@ -44,12 +44,13 @@ export class ApiError extends Error {
   }
 }
 
-// Fetches from the Worker, where T is what that address replies with. Anything that goes wrong is thrown as an ApiError with a message to show.
-export async function getJson<T>(path: string): Promise<T> {
+// Fetches from the Worker, where T is what that address replies with. The signal can cancel it. Anything that goes wrong is thrown as an ApiError with a message to show.
+export async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   let response: Response | undefined;
   let data: unknown;
   try {
-    response = await fetch(path, { signal: AbortSignal.timeout(TIMEOUT) });
+    const timeout = AbortSignal.timeout(TIMEOUT);
+    response = await fetch(path, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
     data = await response.json();
   } catch (error) {
     if (error instanceof Error && error.name === "TimeoutError") throw new ApiError("timeout");

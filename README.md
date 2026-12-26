@@ -1,6 +1,6 @@
 # ezguesser
 
-Guess songs from any public Spotify or TIDAL playlist by hearing the first few seconds. Playback is by TIDAL.
+Guess songs from any public Spotify or TIDAL playlist by hearing the first few seconds. Search TIDAL for a playlist by name, or paste a link from either. Playback is by TIDAL.
 
 ## Run it
 
@@ -42,5 +42,3 @@ npx wrangler secret put SPOTIFY_CLIENT_ID
 npx wrangler secret put SPOTIFY_CLIENT_SECRET
 npm run deploy
 ```
-
-Use a custom domain. Cloudflare's cache does nothing on `workers.dev`, so every lookup there goes to Spotify or TIDAL.
