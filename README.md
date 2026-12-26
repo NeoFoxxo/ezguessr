@@ -1,6 +1,7 @@
 # ezguesser
 
-> FYI this was made with Claude Opus 5.6 with minimal review
+> [!NOTE]
+> This was made with Claude Opus 5.6 with minimal review
 
 Guess songs from any public Spotify or TIDAL playlist by hearing the first few seconds. Search TIDAL for a playlist by name, or paste a link from either. Playback is by TIDAL.
 
