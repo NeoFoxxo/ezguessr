@@ -29,7 +29,15 @@ The game is written in TypeScript. Running and building it doesn't check the typ
 npm run check
 ```
 
-It also runs before every commit, using a git hook that `npm install` sets up. To commit without it, use `git commit --no-verify`.
+The type check also runs before every commit, using a git hook that `npm install` sets up. To commit without it, use `git commit --no-verify`.
+
+Run the tests with:
+
+```sh
+npm test
+```
+
+Or use `npm run test:watch` to rerun them as files change. Tests in `test/app` cover the game, using a pretend browser. Tests in `test/worker` cover the Worker, and run in Cloudflare's own runtime. All requests are mocked, so neither reads `.env` or contacts Spotify or TIDAL.
 
 After changing `wrangler.jsonc` or `.env.example`, run `npm run types` to update `worker-configuration.d.ts`.
 
