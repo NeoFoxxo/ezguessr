@@ -1,7 +1,7 @@
 // Every playlist has its own stats. The streak lasts for the tab's session, including refreshes.
 // The rest is kept between visits.
 
-type Guesses = Record<string, number>; // Seconds unlocked to the number of guesses made then
+type Guesses = Record<string, number>; // Seconds unlocked to the number of correct guesses made then
 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
@@ -43,27 +43,27 @@ export const readHighScore = (playlistId: string) => readCount(local, highScoreK
 export class Stats {
   #streakKey: string;
   #highScoreKey: string;
-  #guessesKey: string;
+  #correctGuessesKey: string;
 
   streak = $state(0); // Songs in a row
   highScore = $state(0);
-  guesses = $state.raw<Guesses>({});
+  correctGuesses = $state.raw<Guesses>({});
 
   constructor(playlistId: string) {
     this.#streakKey = `ezguesser:streak:${playlistId}`;
     this.#highScoreKey = highScoreKey(playlistId);
-    this.#guessesKey = `ezguesser:guesses:${playlistId}`;
+    this.#correctGuessesKey = `ezguesser:correct-guesses:${playlistId}`; // Not "guesses", which older versions saved wrong ones under too
     this.streak = readCount(session, this.#streakKey);
     this.highScore = Math.max(this.streak, readCount(local, this.#highScoreKey));
-    this.guesses = readGuesses(this.#guessesKey);
+    this.correctGuesses = readGuesses(this.#correctGuessesKey);
   }
 
   // Another tab may have saved since this one loaded, so its numbers are picked up before adding to them.
-  recordGuess(seconds: number) {
-    const saved = readGuesses(this.#guessesKey);
-    const count = Math.max(saved[seconds] ?? 0, this.guesses[seconds] ?? 0) + 1;
-    this.guesses = { ...this.guesses, ...saved, [seconds]: count };
-    write(local, this.#guessesKey, this.guesses);
+  recordCorrectGuess(seconds: number) {
+    const saved = readGuesses(this.#correctGuessesKey);
+    const count = Math.max(saved[seconds] ?? 0, this.correctGuesses[seconds] ?? 0) + 1;
+    this.correctGuesses = { ...this.correctGuesses, ...saved, [seconds]: count };
+    write(local, this.#correctGuessesKey, this.correctGuesses);
   }
 
   recordRound(won: boolean) {

@@ -12,7 +12,7 @@
   let { name, stats, clips, close }: Props = $props();
 
   let dialog = $state.raw<HTMLDialogElement>();
-  let points = $derived(clips.map((seconds) => ({ seconds, count: stats.guesses[seconds] ?? 0 })));
+  let points = $derived(clips.map((seconds) => ({ seconds, count: stats.correctGuesses[seconds] ?? 0 })));
 
   $effect(() => dialog?.showModal());
 </script>
@@ -35,14 +35,14 @@
     </div>
   </dl>
 
-  <h3>Guesses by seconds heard</h3>
+  <h3>Correct guesses by seconds heard</h3>
   {#if points.some(({ count }) => count)}
     <GuessChart {points} />
     <details>
       <summary>Show as a table</summary>
       <table>
         <thead>
-          <tr><th scope="col">Seconds heard</th><th scope="col">Guesses</th></tr>
+          <tr><th scope="col">Seconds heard</th><th scope="col">Correct guesses</th></tr>
         </thead>
         <tbody>
           {#each points as { seconds, count } (seconds)}
@@ -52,7 +52,7 @@
       </table>
     </details>
   {:else}
-    <p>Make a guess and it will show up here.</p>
+    <p>Guess a song correctly and it will show up here.</p>
   {/if}
 </dialog>
 

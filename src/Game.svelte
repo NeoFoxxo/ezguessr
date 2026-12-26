@@ -56,7 +56,7 @@
   let list = $state.raw<HTMLOListElement>();
   let listHeight = $state(0);
 
-  let statsClips = $derived(shortClip || stats.guesses[SHORT_CLIP] ? [SHORT_CLIP, ...CLIPS] : CLIPS);
+  let statsClips = $derived(shortClip || stats.correctGuesses[SHORT_CLIP] ? [SHORT_CLIP, ...CLIPS] : CLIPS);
 
   function getClips(): number[] {
     return shortClip ? [SHORT_CLIP, ...CLIPS] : CLIPS;
@@ -132,7 +132,7 @@
     const sameArtist = !!picked?.artists.some((artist) => artists.includes(plain(artist)));
     const right = !!picked && sameArtist && plainTitle(picked.title) === plainTitle(song.title);
     const seconds = clips[guesses.length];
-    if (picked && seconds) stats.recordGuess(seconds); // Skips aren't guesses
+    if (right && seconds) stats.recordCorrectGuess(seconds);
     guesses = [
       ...guesses,
       {

@@ -44,7 +44,7 @@
       {width}
       height={HEIGHT}
       role="img"
-      aria-label="Line graph of guesses made at each clip length: {points
+      aria-label="Line graph of correct guesses made at each clip length: {points
         .map(({ seconds, count }) => `${seconds}s, ${count}`)
         .join('; ')}"
       onpointermove={point}
@@ -73,11 +73,11 @@
     {#if current && active !== null}
       <div
         class="tooltip"
-        style:left="{Math.min(width - 60, Math.max(60, x(active)))}px"
+        style:left="{Math.min(width - 85, Math.max(85, x(active)))}px"
         style:top="{y(current.count) < 70 ? y(current.count) + 14 : y(current.count) - 48}px"
       >
         <strong>{current.count}</strong>
-        {current.count === 1 ? "guess" : "guesses"} at {current.seconds}s
+        {current.count === 1 ? "correct guess" : "correct guesses"} at {current.seconds}s
       </div>
     {/if}
   {/if}
