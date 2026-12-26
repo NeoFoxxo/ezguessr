@@ -2,6 +2,7 @@
   import { ApiError, getJson } from "./api.ts";
   import { errorMessage, PickError } from "./errors.ts";
   import GuessBox from "./GuessBox.svelte";
+  import { recordPlayed, withoutPlayed } from "./played.ts";
   import Player from "./Player.svelte";
   import StatsDialog from "./StatsDialog.svelte";
   import { local, read, Stats, write } from "./stats.svelte.ts";
@@ -63,15 +64,18 @@
     if (!guesses.length) clips = getClips();
   }
 
-  // Picks a random song TIDAL has. Every song comes up once before any repeats.
+  // Picks a random song TIDAL has. Every song comes up once before any repeats, and songs played in the last hour,
+  // even in another playlist, only come up when there's nothing else left.
   async function pickSong(): Promise<PickedSong> {
     let misses = 0;
     while (songs.length) {
       if (misses++ === MOST_MISSES)
         throw new PickError("A lot of these songs aren't on TIDAL. There may still be some that are.", "Continue anyway");
       if (!unplayed.length) unplayed = songs.filter((other) => other !== song?.source || songs.length === 1);
-      const [source] = unplayed.splice(Math.floor(Math.random() * unplayed.length), 1);
+      const choices = [unplayed, songs].map(withoutPlayed).find((list) => list.length) ?? unplayed;
+      const source = choices[Math.floor(Math.random() * choices.length)];
       if (!source) break;
+      unplayed = unplayed.filter((other) => other !== source);
 
       const params = new URLSearchParams({ title: source.title, seconds: String(source.seconds) });
       for (const artist of source.artists) params.append("artist", artist);
@@ -104,6 +108,7 @@
       problem = { message: errorMessage(error), button: error instanceof PickError ? error.button : "Try again" };
       return;
     }
+    recordPlayed(song.source); // Before the next pick, so that can't be the same song
     // Look up the following song now, so it's ready straight away. If that fails, it's looked up again later.
     const following = pickSong();
     upcoming = following;

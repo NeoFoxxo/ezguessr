@@ -29,6 +29,8 @@ The game is written in TypeScript. Running and building it doesn't check the typ
 npm run check
 ```
 
+It also runs before every commit, using a git hook that `npm install` sets up. To commit without it, use `git commit --no-verify`.
+
 After changing `wrangler.jsonc` or `.env.example`, run `npm run types` to update `worker-configuration.d.ts`.
 
 ## Deploy it
