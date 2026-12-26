@@ -50,6 +50,7 @@
   let outcome = $state<"" | "won" | "lost">(""); // Empty until the round is over
   let problem = $state.raw<Problem | null>(null);
   let showStats = $state(false);
+  let guessBox = $state.raw<GuessBox>();
 
   let statsClips = $derived(shortClip || stats.guesses[SHORT_CLIP] ? [SHORT_CLIP, ...CLIPS] : CLIPS);
 
@@ -111,6 +112,12 @@
     });
   }
 
+  function skipGuess() {
+    guessBox?.clear();
+    guess(null);
+  }
+
+  // Null is a skip.
   function guess(picked: Song | null) {
     if (!song) return;
     const artists = song.artists.map(plain);
@@ -185,7 +192,7 @@
   {/if}
 
   {#key song}
-    <Player id={song?.id} {clips} step={guesses.length} finished={!!outcome} skipSong={nextSong} />
+    <Player id={song?.id} {clips} step={guesses.length} finished={!!outcome} {skipGuess} skipSong={nextSong} />
   {/key}
 
   {#if outcome}
@@ -193,7 +200,7 @@
     <button class="main" onclick={nextSong} autofocus>Next song</button>
   {:else}
     {#key song}
-      <GuessBox songs={playlist.songs} disabled={!song} {guess} />
+      <GuessBox bind:this={guessBox} songs={playlist.songs} disabled={!song} {guess} />
     {/key}
   {/if}
 {/if}

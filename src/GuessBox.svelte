@@ -5,7 +5,7 @@
   interface Props {
     songs: Song[];
     disabled: boolean;
-    guess: (song: Song | null) => void; // Null is a skip
+    guess: (song: Song) => void;
   }
 
   interface Option {
@@ -62,16 +62,18 @@
     event.preventDefault();
   }
 
-  function send(song: Song | null) {
+  export function clear() {
     text = "";
     picked = null;
     open = false;
-    guess(song);
   }
 
   function onsubmit(event: SubmitEvent) {
     event.preventDefault();
-    if (picked) send(picked);
+    if (!picked) return;
+    const song = picked;
+    clear();
+    guess(song);
   }
 </script>
 
@@ -113,7 +115,6 @@
     </ul>
   </div>
   <div class="actions">
-    <button type="button" {disabled} onclick={() => send(null)}>Skip</button>
     <button class="main" disabled={!picked}>Guess</button>
   </div>
 </form>
@@ -152,7 +153,7 @@
   }
   .actions {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-end;
     margin-top: 0.8rem;
   }
 </style>

@@ -6,13 +6,14 @@
     clips: readonly number[]; // Shortest first
     step: number;
     finished: boolean;
+    skipGuess: () => void;
     skipSong: () => void;
   }
 
   type Phase = "loading" | "idle" | "priming" | "buffering" | "ready" | "resuming" | "playing"; // In order
   type Timer = ReturnType<typeof setTimeout>;
 
-  let { id, clips, step, finished, skipSong }: Props = $props();
+  let { id, clips, step, finished, skipGuess, skipSong }: Props = $props();
 
   // TIDAL's player only understands "play" and "pause", and only reports when it starts playing.
   // That report comes before the sound has downloaded, so each song is started and paused straight away
@@ -144,9 +145,12 @@
     {/each}
   </div>
 
-  <button class="main" disabled={!id} onclick={wanted ? stop : play}>
-    {!id || (wanted && phase !== "playing") ? "Loading" : wanted ? "Stop" : "Play"}
-  </button>
+  <div class="split">
+    <button class="main" disabled={!id} onclick={wanted ? stop : play}>
+      {!id || (wanted && phase !== "playing") ? "Loading" : wanted ? "Stop" : "Play"}
+    </button>
+    <button disabled={!id} onclick={skipGuess}>Skip</button>
+  </div>
 
   {#if failed}
     <p role="alert">TIDAL didn't play this song. Press Play to try again, or skip to another one. If it keeps happening, an ad blocker may be stopping TIDAL.</p>
@@ -209,8 +213,23 @@
     height: 100%;
     background: var(--page);
   }
-  .main {
-    width: 100%;
+  .split {
+    display: flex;
+  }
+  .split button {
+    flex: 1 1 0;
+  }
+  .split button:first-child {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  .split button:last-child {
+    border-left: 0;
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+  .split button:focus-visible {
+    z-index: 1; /* Keeps the outline above the other half */
   }
   p {
     margin-top: 1rem;
